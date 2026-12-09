@@ -1,4 +1,4 @@
-# File Atlas
+# File Mind
 
 > The living map of everything on your computer.
 
