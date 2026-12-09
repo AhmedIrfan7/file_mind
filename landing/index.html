@@ -33,15 +33,14 @@
           trustworthy hand that helps you clean up without ever losing something you needed.
         </p>
         <div class="cta-row">
-          <a
-            class="btn btn-primary"
-            href="https://github.com/AhmedIrfan7/file-atlas/releases/latest"
-            >Download latest release</a
-          >
-          <a class="btn btn-secondary" href="https://github.com/AhmedIrfan7/file-atlas"
+          <a id="hero-download" class="btn btn-primary" href="#download">Download</a>
+          <a class="btn btn-secondary" href="https://github.com/AhmedIrfan7/file_mind"
             >View source on GitHub</a
           >
         </div>
+        <p class="hero-other">
+          <a href="#download">Other platforms: Windows, macOS, Linux</a>
+        </p>
         <p class="hero-note">
           Local-first by default. No file content leaves your machine unless you explicitly opt in.
         </p>
@@ -186,20 +185,93 @@
       <section id="download" class="download">
         <h2>Download</h2>
         <p>
-          Installers for Windows, macOS, and Linux are published on every release. File Atlas checks
-          for updates on launch and never installs one without a click.
+          Pick your system and the installer downloads right away. Current version:
+          <strong data-version>v1.0.0</strong>. File Atlas checks for updates on launch and never
+          installs one without a click.
         </p>
-        <div class="cta-row">
-          <a
-            class="btn btn-primary"
-            href="https://github.com/AhmedIrfan7/file-atlas/releases/latest"
-            >Get the latest release</a
-          >
+
+        <div class="os-grid">
+          <article class="os-card" data-os="windows">
+            <span class="os-badge" hidden>Recommended for you</span>
+            <h3>Windows</h3>
+            <p class="os-meta">Windows 10 and 11, 64-bit</p>
+            <a
+              class="btn btn-primary os-button"
+              data-asset="windows-exe"
+              href="https://github.com/AhmedIrfan7/file_mind/releases/download/v1.0.0/File.Atlas_1.0.0_x64-setup.exe"
+              >Download for Windows</a
+            >
+            <p class="os-file">Installer (.exe) <span data-size="windows-exe">3.4 MB</span></p>
+            <p class="os-alt">
+              Prefer MSI?
+              <a
+                data-asset="windows-msi"
+                href="https://github.com/AhmedIrfan7/file_mind/releases/download/v1.0.0/File.Atlas_1.0.0_x64_en-US.msi"
+                >Download .msi</a
+              >
+            </p>
+            <p class="os-first-run">
+              First run: if Windows says "Windows protected your PC", click
+              <em>More info</em>, then <em>Run anyway</em>.
+            </p>
+          </article>
+
+          <article class="os-card" data-os="mac">
+            <span class="os-badge" hidden>Recommended for you</span>
+            <h3>macOS</h3>
+            <p class="os-meta">Apple Silicon and Intel</p>
+            <a
+              class="btn btn-primary os-button"
+              data-asset="mac-dmg"
+              href="https://github.com/AhmedIrfan7/file_mind/releases/download/v1.0.0/File.Atlas_1.0.0_universal.dmg"
+              >Download for macOS</a
+            >
+            <p class="os-file">Disk image (.dmg) <span data-size="mac-dmg">9.1 MB</span></p>
+            <p class="os-first-run">
+              First run: open the app with right-click, then <em>Open</em>, and confirm once.
+            </p>
+          </article>
+
+          <article class="os-card" data-os="linux">
+            <span class="os-badge" hidden>Recommended for you</span>
+            <h3>Linux</h3>
+            <p class="os-meta">64-bit (x86_64)</p>
+            <a
+              class="btn btn-primary os-button"
+              data-asset="linux-appimage"
+              href="https://github.com/AhmedIrfan7/file_mind/releases/download/v1.0.0/File.Atlas_1.0.0_amd64.AppImage"
+              >Download for Linux</a
+            >
+            <p class="os-file">
+              AppImage, runs on most distros <span data-size="linux-appimage">76 MB</span>
+            </p>
+            <p class="os-alt">
+              Or a package:
+              <a
+                data-asset="linux-deb"
+                href="https://github.com/AhmedIrfan7/file_mind/releases/download/v1.0.0/File.Atlas_1.0.0_amd64.deb"
+                >.deb (Ubuntu, Debian)</a
+              >
+              &middot;
+              <a
+                data-asset="linux-rpm"
+                href="https://github.com/AhmedIrfan7/file_mind/releases/download/v1.0.0/File.Atlas-1.0.0-1.x86_64.rpm"
+                >.rpm (Fedora)</a
+              >
+            </p>
+            <p class="os-first-run">
+              First run (AppImage): mark it executable with <code>chmod +x</code>, then open it.
+            </p>
+          </article>
         </div>
+
         <p class="download-note">
-          Installers are not yet OS-signed with a paid publisher certificate, so Windows and macOS
-          may show an unknown-publisher warning on first install. The update mechanism itself is
-          cryptographically signed and verified independently of that.
+          Installers are not yet OS-signed with a paid publisher certificate, which is why Windows
+          and macOS ask for that one extra confirmation the first time. The update mechanism itself
+          is cryptographically signed and verified independently of that.
+          <a href="https://github.com/AhmedIrfan7/file_mind/releases/latest"
+            >All files and past versions</a
+          >.
         </p>
       </section>
     </main>
@@ -210,5 +282,6 @@
         <a href="https://github.com/AhmedIrfan7/file-atlas">github.com/AhmedIrfan7/file-atlas</a>
       </p>
     </footer>
+    <script src="download.js" defer></script>
   </body>
 </html>

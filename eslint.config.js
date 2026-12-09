@@ -58,4 +58,12 @@ export default tseslint.config(
       globals: { ...globals.node },
     },
   },
+  {
+    // The landing page's plain <script>, run by the visitor's browser.
+    files: ["landing/**/*.js"],
+    languageOptions: {
+      sourceType: "script",
+      globals: { ...globals.browser },
+    },
+  },
 );

@@ -290,15 +290,110 @@ section h2 {
   padding-left: 1.5rem;
 }
 
+.hero-other {
+  font-size: 0.85rem;
+  margin: -0.5rem 0 1rem;
+}
+
 .download {
   padding: 3rem 0 4rem;
   text-align: center;
-  max-width: 620px;
+  max-width: 1000px;
   margin: 0 auto;
 }
 
-.download p {
+.download > p {
   color: var(--color-atlas-muted);
+  max-width: 640px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.download strong {
+  color: var(--color-atlas-fg);
+}
+
+.os-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1.25rem;
+  margin: 2rem 0;
+  text-align: left;
+}
+
+.os-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--color-atlas-border);
+  border-radius: 12px;
+  padding: 1.5rem;
+}
+
+.os-card h3 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.os-card p {
+  margin: 0;
+}
+
+.os-meta {
+  color: var(--color-atlas-muted);
+  font-size: 0.85rem;
+  margin-bottom: 1.25rem !important;
+}
+
+.os-button {
+  text-align: center;
+  white-space: nowrap;
+  padding-left: 0.75rem;
+  padding-right: 0.75rem;
+  margin-bottom: 0.6rem;
+}
+
+.os-file,
+.os-alt {
+  color: var(--color-atlas-muted);
+  font-size: 0.8rem;
+}
+
+.os-file span {
+  color: var(--color-atlas-fg);
+}
+
+.os-alt {
+  margin-top: 0.35rem !important;
+}
+
+.os-first-run {
+  margin-top: auto !important;
+  padding-top: 1rem;
+  color: var(--color-atlas-muted);
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+
+.os-card-recommended {
+  border-color: var(--color-atlas-accent);
+  box-shadow: 0 0 0 1px var(--color-atlas-accent);
+}
+
+.os-badge {
+  position: absolute;
+  top: -0.7rem;
+  left: 1.5rem;
+  background: var(--color-atlas-accent);
+  color: #0b0d10;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+}
+
+.os-badge[hidden] {
+  display: none;
 }
 
 .download-note {
@@ -323,6 +418,10 @@ section h2 {
   }
 
   .milestone-list {
+    grid-template-columns: 1fr;
+  }
+
+  .os-grid {
     grid-template-columns: 1fr;
   }
 
