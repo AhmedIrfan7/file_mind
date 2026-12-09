@@ -27,11 +27,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # v5 of both Pages actions. v3/v4 were built for Node 20; on runners
+      # that force Node 24, upload succeeded but deploy-pages@v4 could no
+      # longer find the uploaded artifact ("Found 0 artifact(s)").
       - name: Upload landing page
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: landing
 
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
