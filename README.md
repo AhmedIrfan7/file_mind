@@ -62,6 +62,7 @@ Rust core + React/TypeScript frontend, packaged with [Tauri](https://tauri.app).
 
 ## Known limitations
 
+- On Windows, File Mind draws its window with Microsoft WebView2, which is built into Windows 11 and up-to-date Windows 10. The installer downloads it when it is missing, but that step is skipped on PCs without internet during setup and on stripped-down ("debloated") Windows builds. If the app says "Could not find the WebView2 Runtime", install it from [Microsoft's WebView2 page](https://developer.microsoft.com/en-us/microsoft-edge/webview2/) (Evergreen Standalone Installer, x64) and open File Mind again; no reinstall is needed.
 - Installers are not yet signed with a paid OS-level publisher certificate, so Windows and macOS may show an unknown-publisher warning on first install. The updater's own cryptographic signature is unaffected by this and still verifies every update independently. See [ADR 0012](docs/DECISIONS/0012-v1-release-pipeline.md).
 - Restoring a trashed item through File Mind's own UI is not available on macOS yet (Finder's own "Put Back" still works). See [ADR 0010](docs/DECISIONS/0010-macos-linux-platform-support.md).
 

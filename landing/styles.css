@@ -1025,6 +1025,23 @@ main {
   line-height: 1.55;
 }
 
+.os-requirement {
+  margin-top: 0.6rem !important;
+  color: var(--faint);
+  font-size: 0.78rem;
+  line-height: 1.55;
+}
+
+.os-requirement a {
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.os-requirement a:hover {
+  color: var(--fg);
+}
+
 .download-note {
   max-width: 720px;
   margin: 2.25rem auto 0;
