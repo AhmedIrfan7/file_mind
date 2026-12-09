@@ -21,7 +21,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use time::OffsetDateTime;
 
-use crate::state::AppState;
+use crate::state::{run_blocking, AppState};
 
 const EMBEDDING_MODEL: &str = "nomic-embed-text";
 
@@ -53,7 +53,11 @@ fn ollama_provider(chat_model: Option<String>) -> OllamaProvider {
 }
 
 #[tauri::command]
-pub fn get_ai_status(state: State<'_, AppState>) -> Result<AiStatus, String> {
+pub async fn get_ai_status(app: AppHandle) -> Result<AiStatus, String> {
+    run_blocking(app, ai_status).await
+}
+
+fn ai_status(state: &AppState) -> Result<AiStatus, String> {
     // The database mutex is only ever held for the two plain SQL reads
     // below, never across the network calls in between: holding it across
     // an HTTP request to Ollama would freeze every other DB-touching Tauri
@@ -95,15 +99,19 @@ pub fn get_ai_status(state: State<'_, AppState>) -> Result<AiStatus, String> {
 }
 
 #[tauri::command]
-pub fn get_ai_settings(state: State<'_, AppState>) -> Result<AiSettings, String> {
-    let conn = state.db.lock();
-    get_settings(&conn).map_err(|e| e.to_string())
+pub async fn get_ai_settings(app: AppHandle) -> Result<AiSettings, String> {
+    run_blocking(app, |state| {
+        get_settings(&state.db.lock()).map_err(|e| e.to_string())
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn set_ai_settings(settings: AiSettings, state: State<'_, AppState>) -> Result<(), String> {
-    let conn = state.db.lock();
-    set_settings(&conn, &settings).map_err(|e| e.to_string())
+pub async fn set_ai_settings(settings: AiSettings, app: AppHandle) -> Result<(), String> {
+    run_blocking(app, move |state| {
+        set_settings(&state.db.lock(), &settings).map_err(|e| e.to_string())
+    })
+    .await
 }
 
 /// Start (or resume) building the local semantic-search index: embeds every
@@ -124,13 +132,14 @@ pub fn build_search_index(app: AppHandle) -> Result<(), String> {
 
     std::thread::spawn(move || {
         let state = app_for_thread.state::<AppState>();
-        let conn = state.db.lock();
-        let settings = get_settings(&conn).unwrap_or_default();
+        let settings = get_settings(&state.db.lock()).unwrap_or_default();
         let provider = ollama_provider(settings.chat_model);
         let now = OffsetDateTime::now_utc().unix_timestamp();
         let app_for_events = app_for_thread.clone();
+        // The lock closure is taken only for each short SQL step; it is
+        // never held across the per-file network call to Ollama.
         let result = build_embedding_index(
-            &conn,
+            || state.db.lock(),
             &provider,
             now,
             cancel.as_ref(),
@@ -144,11 +153,13 @@ pub fn build_search_index(app: AppHandle) -> Result<(), String> {
                 );
             },
         );
-        drop(conn);
         running.store(false, Ordering::SeqCst);
-        let embed_stats = result.unwrap_or(EmbedStats {
-            files_embedded: 0,
-            errors: 0,
+        let embed_stats = result.unwrap_or_else(|err| {
+            tracing::error!(error = %err, "search-index build failed");
+            EmbedStats {
+                files_embedded: 0,
+                errors: 0,
+            }
         });
         let _ = app_for_thread.emit("embed-finished", embed_stats);
     });
@@ -165,39 +176,52 @@ pub fn cancel_search_index(state: State<'_, AppState>) {
 /// Semantic search over file names: the query and every result are compared
 /// by embedding similarity, not the filter DSL search uses.
 #[tauri::command]
-pub fn semantic_search_files(
+pub async fn semantic_search_files(
     query: String,
     limit: u32,
-    state: State<'_, AppState>,
+    app: AppHandle,
 ) -> Result<Vec<SimilarFile>, String> {
-    let chat_model = {
-        let conn = state.db.lock();
-        get_settings(&conn).map_err(|e| e.to_string())?.chat_model
-    };
+    run_blocking(app, move |state| {
+        let chat_model = get_settings(&state.db.lock())
+            .map_err(|e| e.to_string())?
+            .chat_model;
 
-    // Embed the query (a network call) before taking the connection lock,
-    // same reasoning as get_ai_status: the shared connection should never
-    // sit locked for the duration of a request to the embedding provider.
-    let provider = ollama_provider(chat_model);
-    let query_vector = provider.embed(&query).map_err(|e| e.to_string())?;
+        // Embed the query (a network call) before taking the connection
+        // lock, same reasoning as get_ai_status: the shared connection should
+        // never sit locked for the duration of a request to the embedding
+        // provider.
+        let provider = ollama_provider(chat_model);
+        let query_vector = provider.embed(&query).map_err(|e| e.to_string())?;
 
-    let conn = state.db.lock();
-    rank_by_similarity(&conn, &query_vector, provider.model_name(), limit)
+        rank_by_similarity(
+            &state.db.lock(),
+            &query_vector,
+            provider.model_name(),
+            limit,
+        )
         .map_err(|e| e.to_string())
+    })
+    .await
 }
 
 /// Translate `query` into the filter-DSL grammar `search_files` already
 /// understands. `use_cloud` requires cloud AI to already be enabled in
 /// settings (see module docs for why that is re-checked here).
 #[tauri::command]
-pub fn translate_natural_language_query(
+pub async fn translate_natural_language_query(
     query: String,
     use_cloud: bool,
-    state: State<'_, AppState>,
+    app: AppHandle,
 ) -> Result<TranslatedQuery, String> {
-    let conn = state.db.lock();
-    let settings = get_settings(&conn).map_err(|e| e.to_string())?;
-    drop(conn);
+    run_blocking(app, move |state| translate_query(state, &query, use_cloud)).await
+}
+
+fn translate_query(
+    state: &AppState,
+    query: &str,
+    use_cloud: bool,
+) -> Result<TranslatedQuery, String> {
+    let settings = get_settings(&state.db.lock()).map_err(|e| e.to_string())?;
 
     if use_cloud {
         if !settings.cloud_enabled {
@@ -211,9 +235,9 @@ pub fn translate_natural_language_query(
             return Err("Cloud AI is enabled but not fully configured.".to_string());
         };
         let provider = CloudProvider::new(base_url, api_key, model);
-        Ok(translate(&provider, &query))
+        Ok(translate(&provider, query))
     } else {
         let provider = ollama_provider(settings.chat_model);
-        Ok(translate(&provider, &query))
+        Ok(translate(&provider, query))
     }
 }

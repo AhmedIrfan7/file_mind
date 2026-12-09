@@ -30,6 +30,7 @@ export default function AiSearchView() {
   const query = useAiStore((s) => s.query);
   const translatedQueryText = useAiStore((s) => s.translatedQueryText);
   const usedFallback = useAiStore((s) => s.usedFallback);
+  const translatedBy = useAiStore((s) => s.translatedBy);
   const filterResults = useAiStore((s) => s.filterResults);
   const semanticResults = useAiStore((s) => s.semanticResults);
   const loading = useAiStore((s) => s.loading);
@@ -63,7 +64,15 @@ export default function AiSearchView() {
     setError(null);
     try {
       const translated = await translateNaturalLanguageQuery(query, useCloud);
-      setTranslation(translated.query_text, translated.used_fallback);
+      const by =
+        translated.source === "rules"
+          ? useCloud
+            ? "built-in rules on this machine (nothing was sent to the cloud)"
+            : "built-in rules"
+          : translated.source === "model"
+            ? ((useCloud ? settings.cloud_model : settings.chat_model) ?? "the AI model")
+            : null;
+      setTranslation(translated.query_text, translated.used_fallback, by);
       const hits = await searchFiles(translated.query_text, 50);
       setFilterResults(hits);
     } catch (err: unknown) {
@@ -148,6 +157,7 @@ export default function AiSearchView() {
         <p className="text-xs text-[color:var(--color-atlas-muted)] mb-4">
           {usedFallback ? "Searched as free text: " : "Translated to: "}
           <code className="text-[color:var(--color-atlas-fg)]">{translatedQueryText}</code>
+          {!usedFallback && translatedBy && <> &middot; by {translatedBy}</>}
         </p>
       )}
 

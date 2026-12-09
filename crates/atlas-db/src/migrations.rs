@@ -60,6 +60,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "ai",
         sql: include_str!("../migrations/0005_ai.sql"),
     },
+    Migration {
+        version: 6,
+        name: "fts_update_trigger_scope",
+        sql: include_str!("../migrations/0006_fts_update_trigger_scope.sql"),
+    },
 ];
 
 /// Apply every pending migration to the given connection. Idempotent.
@@ -134,5 +139,56 @@ mod tests {
         apply(&mut conn).expect("apply first");
         let second = apply(&mut conn).expect("apply second");
         assert_eq!(second, 0);
+    }
+
+    fn fts_hits(conn: &Connection, term: &str) -> i64 {
+        conn.query_row(
+            "SELECT COUNT(*) FROM files_fts WHERE files_fts MATCH ?1",
+            [term],
+            |r| r.get(0),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn fts_stays_in_sync_on_rename_but_ignores_non_indexed_updates() {
+        let mut conn = open_in_memory().expect("open in-memory");
+        apply(&mut conn).expect("migrate");
+        conn.execute_batch(
+            "INSERT INTO volumes (id, mount, first_seen, last_seen) VALUES ('v', 'C:\\', 0, 0);
+             INSERT INTO files (path, parent, name, volume_id, first_seen, last_seen)
+                 VALUES ('C:\\r\\alpha.txt', 'C:\\r', 'alpha.txt', 'v', 0, 0);",
+        )
+        .unwrap();
+        assert_eq!(fts_hits(&conn, "alpha"), 1);
+
+        // Non-indexed columns (what every rescan, hash pass and soft-delete
+        // touches) must not churn the FTS index, and must not break it.
+        let changes_before: i64 = conn
+            .query_row("SELECT total_changes()", [], |r| r.get(0))
+            .unwrap();
+        conn.execute(
+            "UPDATE files SET last_seen = 5, hash_blake3 = 'h', removed_at = NULL",
+            [],
+        )
+        .unwrap();
+        let changes_after: i64 = conn
+            .query_row("SELECT total_changes()", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(
+            changes_after - changes_before,
+            1,
+            "only the files row itself changes; no FTS delete + insert"
+        );
+        assert_eq!(fts_hits(&conn, "alpha"), 1);
+
+        // Renames still re-sync FTS.
+        conn.execute(
+            "UPDATE files SET name = 'beta.txt', path = 'C:\\r\\beta.txt'",
+            [],
+        )
+        .unwrap();
+        assert_eq!(fts_hits(&conn, "alpha"), 0);
+        assert_eq!(fts_hits(&conn, "beta"), 1);
     }
 }

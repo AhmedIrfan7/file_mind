@@ -46,3 +46,10 @@ Negative:
 - Migration `0001_initial_schema.sql` creates `protected_paths`.
 - `atlas-core::skip_rules::SkipRules` implements the walker rules.
 - `atlas-core::safety` (M4) will implement the guardrails pipeline.
+
+## Update (2026-12-08)
+
+- "The user profile roots (never the leaves)" were not actually seeded in v1.0.0; only system directories were. ADR 0015 implements the intent as _exact-path_ protection of the home folder, its well-known folders and every scan root, computed per check rather than seeded into `protected_paths` (whose rows mean "this prefix and everything under it").
+- Guardrail checks now run against a normalized path (ADR 0015): `C:/Windows/x` and `C:\Temp\..\Windows\x` are no longer different strings to the check.
+- Because skipped and hidden entries never reach the index, the actions layer now re-checks a folder on disk before trashing it and refuses one that is not empty (ADR 0015).
+- Still open: the hidden-file opt-in and custom skip lists exist in `SkipRules` but are not exposed in the UI yet, and hidden-file detection is the dot-prefix convention on every OS (the Windows hidden-attribute check is still pending).

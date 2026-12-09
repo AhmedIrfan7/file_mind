@@ -108,7 +108,7 @@ const fn user_trash_dir() -> Option<std::path::PathBuf> {
 /// elsewhere in the crate (e.g. `actions.rs`) that need "a path the
 /// guardrail definitely blocks" without hardcoding one platform's paths.
 #[cfg(test)]
-pub(crate) fn a_default_protected_prefix() -> &'static str {
+pub(crate) const fn a_default_protected_prefix() -> &'static str {
     DEFAULT_PROTECTED_PREFIXES[0].0
 }
 
@@ -120,19 +120,42 @@ pub struct GuardrailDecision {
     pub reason: Option<String>,
 }
 
-/// Check every path in `paths` against the protected-path list. Returns one
-/// decision per input path, in the same order.
+/// Check every path in `paths` against the guardrails. Returns one decision
+/// per input path, in the same order, carrying the caller's original path
+/// string.
+///
+/// Two independent checks, both against a *normalized* form of each path
+/// (see `normalize_for_guardrail`), never the raw string: Windows treats
+/// `C:/Windows/x`, `C:\\Windows\\x` and `C:\Temp\..\Windows\x` as the same
+/// file as `C:\Windows\x`, so a plain string-prefix test on the raw input is
+/// trivially sidestepped by an equivalent spelling.
+///
+/// - **Protected prefixes** (`protected_paths` table): the path and
+///   everything under it is off limits (`C:\Windows`, ...).
+/// - **Protected exact folders** (computed at call time, see
+///   `exact_protected_folders`): the user's home and well-known folders
+///   (Desktop, Documents, Downloads, Pictures, Videos, Music) and every scan
+///   root the user chose to map. The folder itself can never be trashed;
+///   its contents still can. This is ADR 0004's "user profile roots, never
+///   the leaves".
 pub fn check_paths(
     conn: &Connection,
     paths: &[String],
 ) -> rusqlite::Result<Vec<GuardrailDecision>> {
     let prefixes = load_protected_prefixes(conn)?;
+    let exact = exact_protected_folders(conn)?;
     Ok(paths
         .iter()
         .map(|path| {
-            let blocked = prefixes
+            let normalized = normalize_for_guardrail(path);
+            let blocked = exact
                 .iter()
-                .find(|(prefix, _)| path_has_prefix(path, prefix));
+                .find(|(folder, _)| same_path(&normalized, folder))
+                .or_else(|| {
+                    prefixes
+                        .iter()
+                        .find(|(prefix, _)| path_has_prefix(&normalized, prefix))
+                });
             match blocked {
                 Some((_, reason)) => GuardrailDecision {
                     path: path.clone(),
@@ -153,6 +176,85 @@ fn load_protected_prefixes(conn: &Connection) -> rusqlite::Result<Vec<(String, S
     let mut stmt = conn.prepare("SELECT path, reason FROM protected_paths")?;
     let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
     rows.collect()
+}
+
+/// Folders that must never be trashed *as a whole*, normalized, each with a
+/// user-facing reason: the user's home plus its well-known subfolders, and
+/// every root the user chose to scan. Computed per call rather than seeded
+/// into `protected_paths`, since that table's semantics are "this prefix
+/// and everything under it", which would wrongly freeze the contents too.
+fn exact_protected_folders(conn: &Connection) -> rusqlite::Result<Vec<(String, String)>> {
+    let known = [
+        ("home", dirs::home_dir()),
+        ("Desktop", dirs::desktop_dir()),
+        ("Documents", dirs::document_dir()),
+        ("Downloads", dirs::download_dir()),
+        ("Pictures", dirs::picture_dir()),
+        ("Videos", dirs::video_dir()),
+        ("Music", dirs::audio_dir()),
+    ];
+    let mut folders: Vec<(String, String)> = known
+        .into_iter()
+        .filter_map(|(label, dir)| {
+            dir.map(|d| {
+                (
+                    normalize_for_guardrail(&d.to_string_lossy()),
+                    format!("your {label} folder itself (its contents can still be cleaned up)"),
+                )
+            })
+        })
+        .collect();
+
+    let mut stmt = conn.prepare("SELECT DISTINCT root FROM scans")?;
+    let roots = stmt.query_map([], |r| r.get::<_, String>(0))?;
+    for root in roots {
+        folders.push((
+            normalize_for_guardrail(&root?),
+            "a folder you chose to map (its contents can still be cleaned up)".to_string(),
+        ));
+    }
+    Ok(folders)
+}
+
+/// The form of `path` every guardrail comparison uses.
+///
+/// Existing paths are canonicalized by the OS (resolving `.`/`..`, mixed or
+/// doubled separators, 8.3 short names, symlinks and junctions to their real
+/// target), with Windows' `\\?\` verbatim prefix stripped back off so the
+/// result compares against ordinary `C:\...` prefixes. Paths that do not
+/// exist (nothing to trash, but still worth a correct answer) are normalized
+/// lexically: separators unified and `.`/`..` resolved.
+#[must_use]
+pub fn normalize_for_guardrail(path: &str) -> String {
+    if let Ok(canonical) = std::fs::canonicalize(path) {
+        return strip_verbatim_prefix(&canonical.to_string_lossy());
+    }
+    let mut out = std::path::PathBuf::new();
+    for component in std::path::Path::new(path).components() {
+        match component {
+            std::path::Component::ParentDir => {
+                out.pop();
+            }
+            std::path::Component::CurDir => {}
+            other => out.push(other.as_os_str()),
+        }
+    }
+    out.to_string_lossy().into_owned()
+}
+
+fn strip_verbatim_prefix(path: &str) -> String {
+    path.strip_prefix(r"\\?\UNC\").map_or_else(
+        || path.strip_prefix(r"\\?\").unwrap_or(path).to_string(),
+        |unc| format!(r"\\{unc}"),
+    )
+}
+
+/// Exact path equality under the same case rules as `path_has_prefix`,
+/// ignoring a trailing separator.
+fn same_path(a: &str, b: &str) -> bool {
+    let a = a.trim_end_matches(['\\', '/']);
+    let b = b.trim_end_matches(['\\', '/']);
+    a.len() == b.len() && path_has_prefix(a, b)
 }
 
 /// Windows and macOS filesystems are case-insensitive by default, so a
@@ -273,6 +375,114 @@ mod tests {
         seed_defaults(&conn, 2).unwrap();
         let decisions = check_paths(&conn, &[format!("{prefix}/thing.txt")]).unwrap();
         assert!(!decisions[0].allowed, "default protection should self-heal");
+    }
+
+    #[test]
+    fn parent_dir_traversal_cannot_sidestep_a_protected_prefix() {
+        let conn = make_conn();
+        seed_defaults(&conn, 1).unwrap();
+        let prefix = a_protected_prefix();
+        // Lexically this is inside the protected prefix even though the raw
+        // string starts with an unrelated-looking segment.
+        let sneaky = format!("{prefix}/not-a-real-dir/../inner/file.txt");
+        let decisions = check_paths(&conn, &[sneaky]).unwrap();
+        assert!(!decisions[0].allowed);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn equivalent_windows_spellings_of_a_protected_path_are_blocked() {
+        // Windows resolves all of these to C:\Windows\notepad.exe. Before
+        // normalization, only the first was caught: the guardrail was a raw
+        // string-prefix test.
+        let conn = make_conn();
+        seed_defaults(&conn, 1).unwrap();
+        let spellings = [
+            r"C:\Windows\notepad.exe".to_string(),
+            "C:/Windows/notepad.exe".to_string(),
+            r"C:\\Windows\\notepad.exe".to_string(),
+            r"c:\windows\NOTEPAD.EXE".to_string(),
+            r"C:\Windows\System32\..\notepad.exe".to_string(),
+        ];
+        for decision in check_paths(&conn, &spellings).unwrap() {
+            assert!(!decision.allowed, "{} must be blocked", decision.path);
+        }
+    }
+
+    #[test]
+    fn equivalent_spellings_of_an_existing_folder_normalize_to_one_path() {
+        // Scan roots are normalized with this before walking, so one folder
+        // spelled two ways is never indexed twice.
+        let dir = tempfile::tempdir().unwrap();
+        let plain = dir.path().to_string_lossy().into_owned();
+        let with_dot = format!("{plain}/./");
+        let via_parent = format!(
+            "{plain}/../{}",
+            dir.path().file_name().unwrap().to_string_lossy()
+        );
+        let canonical = normalize_for_guardrail(&plain);
+        assert_eq!(normalize_for_guardrail(&with_dot), canonical);
+        assert_eq!(normalize_for_guardrail(&via_parent), canonical);
+        assert!(
+            !canonical.starts_with(r"\\?\"),
+            "verbatim prefix must be stripped"
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_drive_root_keeps_its_separator() {
+        // "C:" alone means "the current directory on drive C"; a scan root
+        // must stay "C:\".
+        assert_eq!(normalize_for_guardrail(r"C:\"), r"C:\");
+    }
+
+    #[test]
+    fn home_folder_itself_is_protected_but_its_contents_are_not() {
+        let conn = make_conn();
+        seed_defaults(&conn, 1).unwrap();
+        let home = dirs::home_dir().expect("home dir resolves on CI and dev machines");
+        let child = home.join("file-atlas-guardrail-test-child.txt");
+        let decisions = check_paths(
+            &conn,
+            &[
+                home.to_string_lossy().into_owned(),
+                child.to_string_lossy().into_owned(),
+            ],
+        )
+        .unwrap();
+        assert!(
+            !decisions[0].allowed,
+            "home folder itself must be protected"
+        );
+        assert!(
+            decisions[1].allowed,
+            "a file inside home must stay trashable"
+        );
+    }
+
+    #[test]
+    fn a_scan_root_itself_is_protected_but_its_contents_are_not() {
+        let conn = make_conn();
+        seed_defaults(&conn, 1).unwrap();
+        conn.execute(
+            "INSERT INTO scans (root, started_at, status) VALUES ('/mapped/root', 1, 'completed')",
+            [],
+        )
+        .unwrap();
+        let decisions = check_paths(
+            &conn,
+            &[
+                "/mapped/root".to_string(),
+                "/mapped/root/old.zip".to_string(),
+            ],
+        )
+        .unwrap();
+        assert!(
+            !decisions[0].allowed,
+            "the mapped root itself must be protected"
+        );
+        assert!(decisions[1].allowed, "its contents must stay trashable");
     }
 
     #[test]

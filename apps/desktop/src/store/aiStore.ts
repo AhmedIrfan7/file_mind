@@ -19,6 +19,8 @@ interface AiStore {
   query: string;
   translatedQueryText: string | null;
   usedFallback: boolean;
+  /** Who produced `translatedQueryText`, plus the model's name when one did. */
+  translatedBy: string | null;
   filterResults: SearchHit[];
   semanticResults: SimilarFile[];
   embedProgress: { filesEmbedded: number; filesTotal: number } | null;
@@ -30,7 +32,7 @@ interface AiStore {
   setSettings: (settings: AiSettings) => void;
   setMode: (mode: AiSearchMode) => void;
   setQuery: (query: string) => void;
-  setTranslation: (queryText: string, usedFallback: boolean) => void;
+  setTranslation: (queryText: string, usedFallback: boolean, translatedBy: string | null) => void;
   setFilterResults: (results: SearchHit[]) => void;
   setSemanticResults: (results: SimilarFile[]) => void;
   setEmbedProgress: (progress: { filesEmbedded: number; filesTotal: number } | null) => void;
@@ -46,6 +48,7 @@ export const useAiStore = create<AiStore>((set) => ({
   query: "",
   translatedQueryText: null,
   usedFallback: false,
+  translatedBy: null,
   filterResults: [],
   semanticResults: [],
   embedProgress: null,
@@ -58,8 +61,8 @@ export const useAiStore = create<AiStore>((set) => ({
   setMode: (mode) =>
     set({ mode, filterResults: [], semanticResults: [], translatedQueryText: null }),
   setQuery: (query) => set({ query }),
-  setTranslation: (queryText, usedFallback) =>
-    set({ translatedQueryText: queryText, usedFallback }),
+  setTranslation: (queryText, usedFallback, translatedBy) =>
+    set({ translatedQueryText: queryText, usedFallback, translatedBy }),
   setFilterResults: (filterResults) => set({ filterResults }),
   setSemanticResults: (semanticResults) => set({ semanticResults }),
   setEmbedProgress: (embedProgress) => set({ embedProgress }),

@@ -56,3 +56,7 @@ Negative / accepted limitations:
 - `apps/desktop/src-tauri/src/storage_commands.rs`
 - `apps/desktop/src/lib/treemap.ts` and its test file
 - ADR 0003 (SQLite single-writer model) — storage map reads share the same mutex-guarded connection as everything else
+
+## Update (2026-12-08)
+
+The aggregation is still computed on demand, but no longer with `LIKE`. SQLite's `LIKE` is case-insensitive by default, so its prefix optimization needs a `COLLATE NOCASE` index, and `path` uses the default binary collation: the "indexed prefix scan" above was in fact a full table scan per child folder. Descendants are now selected with a half-open range on `path` (`folder\` <= path < `folder]`), which SQLite answers with an index seek (asserted by `subtree_size_uses_the_path_index` via `EXPLAIN QUERY PLAN`). The range compare is literal, so the `%`/`_` escaping discussed above is no longer needed, and the same code handles `/`-separated paths. See ADR 0015.

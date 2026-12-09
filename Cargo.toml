@@ -40,6 +40,11 @@ doc_markdown = "allow"
 # `cargo` lints stay off until we start publishing to crates.io.
 cargo_common_metadata = "allow"
 multiple_crate_versions = "allow"
+# Added to clippy after v1.0.0 shipped (it flags every `assert!(x.is_empty())`
+# in the test suites). The plain assert reads fine; CI runs clippy from the
+# latest stable toolchain with -D warnings, so a newly added opinionated lint
+# would otherwise fail every build without any code having changed.
+assert_is_empty = "allow"
 
 [workspace.dependencies]
 anyhow = "1"

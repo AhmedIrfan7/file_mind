@@ -18,7 +18,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use time::OffsetDateTime;
 
-use crate::state::AppState;
+use crate::state::{run_blocking, AppState};
 use crate::volume::{resolve_volume_for, to_volume_row};
 
 #[derive(Debug, Clone, Serialize)]
@@ -58,6 +58,18 @@ pub fn start_scan(roots: Vec<String>, app: AppHandle) -> Result<(), String> {
     let cancel = Arc::clone(&state.scan_cancel);
     let running = Arc::clone(&state.scan_running);
     let app_for_thread = app.clone();
+
+    // Every row's path is built from the root string it was walked under, so
+    // the same folder spelled two ways (`C:/x` vs `C:\x`, different case, a
+    // trailing separator, `..`, an 8.3 short name) would be indexed twice,
+    // doubling every total. Walk each root under one canonical spelling, and
+    // only once even if it was passed twice.
+    let mut seen = std::collections::HashSet::new();
+    let roots: Vec<String> = roots
+        .iter()
+        .map(|root| atlas_core::normalize_path(root))
+        .filter(|root| seen.insert(root.clone()))
+        .collect();
 
     std::thread::spawn(move || {
         let mut total_entries_persisted = 0u64;
@@ -178,36 +190,44 @@ pub fn is_scanning(state: State<'_, AppState>) -> bool {
 
 /// Aggregate totals plus the category breakdown for the home view.
 #[tauri::command]
-pub fn get_home_summary(state: State<'_, AppState>) -> Result<HomeSummary, String> {
-    let conn = state.db.lock();
-    home_summary(&conn).map_err(|e| e.to_string())
+pub async fn get_home_summary(app: AppHandle) -> Result<HomeSummary, String> {
+    run_blocking(app, |state| {
+        home_summary(&state.db.lock()).map_err(|e| e.to_string())
+    })
+    .await
 }
 
 /// The `limit` largest indexed files.
 #[tauri::command]
-pub fn get_top_largest(limit: u32, state: State<'_, AppState>) -> Result<Vec<FileSummary>, String> {
-    let conn = state.db.lock();
-    top_largest(&conn, limit).map_err(|e| e.to_string())
+pub async fn get_top_largest(limit: u32, app: AppHandle) -> Result<Vec<FileSummary>, String> {
+    run_blocking(app, move |state| {
+        top_largest(&state.db.lock(), limit).map_err(|e| e.to_string())
+    })
+    .await
 }
 
 /// The `limit` least-recently-modified indexed files.
 #[tauri::command]
-pub fn get_top_oldest(limit: u32, state: State<'_, AppState>) -> Result<Vec<FileSummary>, String> {
-    let conn = state.db.lock();
-    top_oldest(&conn, limit).map_err(|e| e.to_string())
+pub async fn get_top_oldest(limit: u32, app: AppHandle) -> Result<Vec<FileSummary>, String> {
+    run_blocking(app, move |state| {
+        top_oldest(&state.db.lock(), limit).map_err(|e| e.to_string())
+    })
+    .await
 }
 
 /// Files not modified in at least `min_age_days`, with up to `sample_limit`
 /// example files.
 #[tauri::command]
-pub fn get_stale_bucket(
+pub async fn get_stale_bucket(
     min_age_days: u32,
     sample_limit: u32,
-    state: State<'_, AppState>,
+    app: AppHandle,
 ) -> Result<StaleBucket, String> {
-    let conn = state.db.lock();
-    let now = OffsetDateTime::now_utc().unix_timestamp();
-    stale_bucket(&conn, now, min_age_days, sample_limit).map_err(|e| e.to_string())
+    run_blocking(app, move |state| {
+        let now = OffsetDateTime::now_utc().unix_timestamp();
+        stale_bucket(&state.db.lock(), now, min_age_days, sample_limit).map_err(|e| e.to_string())
+    })
+    .await
 }
 
 /// Reveal `path` in the OS file manager: Explorer on Windows, Finder on

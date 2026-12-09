@@ -198,9 +198,13 @@ export interface SimilarFile {
   score: number;
 }
 
+/** Which translator produced a TranslatedQuery (see ADR 0013). */
+export type TranslationSource = "rules" | "model" | "fallback";
+
 export interface TranslatedQuery {
   query_text: string;
   used_fallback: boolean;
+  source: TranslationSource;
 }
 
 export interface EmbedProgressEvent {

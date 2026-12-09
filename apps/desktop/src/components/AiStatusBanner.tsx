@@ -6,9 +6,24 @@ import Panel from "./ui/Panel";
 export default function AiStatusBanner() {
   const status = useAiStore((s) => s.status);
   const embedProgress = useAiStore((s) => s.embedProgress);
+  const setEmbedProgress = useAiStore((s) => s.setEmbedProgress);
+  const setError = useAiStore((s) => s.setError);
 
   if (!status) {
     return null;
+  }
+
+  // Show the build as running from the click itself, not from the first
+  // progress event (which only arrives after the first file is embedded):
+  // until then the button stayed enabled, and a second click got a silent
+  // "already running" rejection.
+  function startBuild() {
+    if (!status) return;
+    setEmbedProgress({ filesEmbedded: 0, filesTotal: status.files_pending });
+    buildSearchIndex().catch((err: unknown) => {
+      setEmbedProgress(null);
+      setError(String(err));
+    });
   }
 
   if (!status.ollama_available) {
@@ -45,7 +60,7 @@ export default function AiStatusBanner() {
           )}
         </div>
         {status.embedding_model_installed && status.files_pending > 0 && (
-          <Button size="sm" onClick={() => void buildSearchIndex()} disabled={building}>
+          <Button size="sm" onClick={startBuild} disabled={building}>
             {building ? "Building..." : "Build search index"}
           </Button>
         )}

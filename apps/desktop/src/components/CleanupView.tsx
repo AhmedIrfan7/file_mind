@@ -7,6 +7,7 @@ import {
   trashSelectedPaths,
 } from "../lib/atlas";
 import { bytesForSelection, useCleanupStore } from "../store/cleanupStore";
+import { summarizeTrashOutcomes, trashName } from "../lib/outcomes";
 import { useTransientMessage } from "../lib/useTransientMessage";
 import DeletePreviewBar from "./DeletePreviewBar";
 import RecentActionsPanel from "./RecentActionsPanel";
@@ -53,11 +54,12 @@ export default function CleanupView() {
     const paths = [...selectedPaths];
     if (paths.length === 0) return;
     setLoading(true);
+    setError(null);
     trashSelectedPaths(paths)
-      .then(() => {
-        showSuccessMessage(
-          `Sent ${paths.length} item${paths.length === 1 ? "" : "s"} to the Recycle Bin`,
-        );
+      .then((outcomes) => {
+        const summary = summarizeTrashOutcomes(outcomes, trashName());
+        if (summary.success) showSuccessMessage(summary.success);
+        if (summary.failure) setError(summary.failure);
         refreshRecentActions();
         return getCleanupRecommendations().then(refreshRecommendations);
       })
@@ -66,9 +68,14 @@ export default function CleanupView() {
   }
 
   function handleRestore(actionId: number) {
+    setError(null);
     restoreTrashAction(actionId)
-      .then(() => {
-        showSuccessMessage("Item restored");
+      .then((outcome) => {
+        if (outcome.ok) {
+          showSuccessMessage(`Restored to ${outcome.restored_path ?? "its original folder"}`);
+        } else {
+          setError(`Could not restore: ${outcome.reason ?? "unknown error"}`);
+        }
         refreshRecentActions();
         return getCleanupRecommendations().then(refreshRecommendations);
       })

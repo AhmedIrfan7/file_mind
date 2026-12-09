@@ -76,3 +76,9 @@ Negative / accepted limitations:
 - ADR 0003 (SQLite single-writer model) — the concurrency assumption the lock-tightening fix protects
 - ADR 0004 / ADR 0006 (guardrails and safety pipeline) — the safety posture that ruled out LLM-generated SQL
 - ADR 0008 (storage map aggregation) — the precedent for linear-scan-over-index instead of a new indexing dependency
+
+## Update (2026-12-08)
+
+- Translation is now rules first, model second (ADR 0013). Measured against `llama3.2` 3B and 1B, the model path failed on the most common requests, including the UI's own placeholder example. Model answers are now repaired token by token rather than rejected whole, and free-text words must come from the user's own request.
+- `type:<category>` (e.g. `type:document`, discussed above) is no longer rejected: the DSL gained a `kind:` filter for categories, and the model's `type:<category>` is rewritten to it.
+- The lock-across-network-call fix above covered `get_ai_status` and `semantic_search_files`; `build_search_index` still held the connection for its whole run, across one Ollama call per file. ADR 0014 extends the fix to it, and moves every command off the main thread.

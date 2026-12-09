@@ -1,7 +1,7 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
 
-import { getDefaultRoots, startScan } from "../lib/atlas";
+import { getDefaultRoots, getHomeSummary, startScan } from "../lib/atlas";
 import { useScanStore } from "../store/scanStore";
 import type { SuggestedRoot } from "../types";
 import Button from "./ui/Button";
@@ -12,8 +12,13 @@ export default function OnboardingWizard() {
   const [customRoots, setCustomRoots] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [starting, setStarting] = useState(false);
+  // Reached either on first run (empty index) or from Home's "Add more
+  // folders". Only the second has somewhere to go back to; without this the
+  // wizard had no way out except starting a scan.
+  const [hasExistingMap, setHasExistingMap] = useState(false);
   const setScreen = useScanStore((s) => s.setScreen);
   const setError = useScanStore((s) => s.setError);
+  const resetProgress = useScanStore((s) => s.resetProgress);
 
   useEffect(() => {
     getDefaultRoots()
@@ -23,6 +28,9 @@ export default function OnboardingWizard() {
       })
       .catch((err: unknown) => setError(String(err)))
       .finally(() => setLoading(false));
+    getHomeSummary()
+      .then((summary) => setHasExistingMap(summary.live_file_count > 0))
+      .catch(() => setHasExistingMap(false));
   }, [setError]);
 
   function toggle(path: string) {
@@ -50,6 +58,10 @@ export default function OnboardingWizard() {
     if (roots.length === 0) return;
     setStarting(true);
     setError(null);
+    // The scanning screen shows the store's last progress until the first
+    // new event arrives; without a reset it briefly showed the previous
+    // scan's folder and file count as if this scan had already done that.
+    resetProgress();
     try {
       await startScan(roots);
       setScreen("scanning");
@@ -131,6 +143,17 @@ export default function OnboardingWizard() {
             ? "Starting..."
             : `Scan ${selected.size} folder${selected.size === 1 ? "" : "s"}`}
         </Button>
+
+        {hasExistingMap && (
+          <Button
+            variant="ghost"
+            onClick={() => setScreen("home")}
+            disabled={starting}
+            className="w-full mt-2"
+          >
+            Back to your map
+          </Button>
+        )}
       </div>
     </main>
   );

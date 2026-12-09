@@ -140,7 +140,17 @@ pub fn run_with_progress(
     }
 
     let now = OffsetDateTime::now_utc().unix_timestamp();
-    let removed_marked = sweep_removed(conn, &meta.root, meta.scan_ts, now)?;
+    // Only a walk that reached the end of the tree proves which files are
+    // gone. A cancelled (or abnormally ended) walk never visited part of the
+    // tree, so every file in that unvisited part still has an older
+    // `last_seen`; sweeping then would mark real, still-present files as
+    // removed and make them vanish from every view until the next full scan.
+    let walk_completed = last_report.as_ref().is_some_and(|r| !r.cancelled);
+    let removed_marked = if walk_completed {
+        sweep_removed(conn, &meta.root, meta.scan_ts, now)?
+    } else {
+        0
+    };
     let live_files_after = count_live_files(conn)?;
 
     close_scan_row(conn, scan_id, entries_persisted, last_report.as_ref(), now)?;
@@ -346,6 +356,44 @@ mod tests {
         let stats = run(&mut conn, rx2, &meta2).unwrap();
 
         assert_eq!(stats.removed_marked, 1);
+    }
+
+    #[test]
+    fn a_cancelled_rescan_never_marks_unvisited_files_as_removed() {
+        let root = tempdir().expect("tempdir");
+        fs::write(root.path().join("a.txt"), b"a").unwrap();
+        fs::write(root.path().join("b.txt"), b"b").unwrap();
+        let mut conn = make_conn();
+        seed_volume(&mut conn);
+        let prefix = root_prefix(root.path());
+
+        // Full first scan indexes both files.
+        let (tx1, rx1) = crossbeam_channel::unbounded();
+        let cfg = ScanConfig {
+            root: root.path().to_path_buf(),
+            volume_id: "vol:test".into(),
+            rules: SkipRules::permissive(),
+        };
+        let cancel1 = AtomicBool::new(false);
+        scan(&cfg, &cancel1, &tx1);
+        drop(tx1);
+        run(&mut conn, rx1, &ScanMeta::now(prefix.clone(), "vol:test")).unwrap();
+        let live_before = count_live_files(&conn).unwrap();
+
+        std::thread::sleep(std::time::Duration::from_millis(1_100));
+
+        // A rescan cancelled before it visited anything: its Done report
+        // says cancelled, and every existing row still has an older
+        // last_seen. Nothing was deleted on disk.
+        let (tx2, rx2) = crossbeam_channel::unbounded();
+        let cancel2 = AtomicBool::new(true);
+        let report = scan(&cfg, &cancel2, &tx2);
+        drop(tx2);
+        assert!(report.cancelled);
+        let stats = run(&mut conn, rx2, &ScanMeta::now(prefix, "vol:test")).unwrap();
+
+        assert_eq!(stats.removed_marked, 0, "a cancelled walk must not sweep");
+        assert_eq!(count_live_files(&conn).unwrap(), live_before);
     }
 
     #[test]

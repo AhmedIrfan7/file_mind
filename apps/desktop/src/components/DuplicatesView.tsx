@@ -9,7 +9,9 @@ import {
   trashSelectedPaths,
 } from "../lib/atlas";
 import { bytesToFree, pathsToTrash, useDuplicatesStore } from "../store/duplicatesStore";
+import { summarizeTrashOutcomes, trashName } from "../lib/outcomes";
 import { useTransientMessage } from "../lib/useTransientMessage";
+import type { HashFinishedEvent } from "../types";
 import DeletePreviewBar from "./DeletePreviewBar";
 import DuplicateGroupCard from "./DuplicateGroupCard";
 import RecentActionsPanel from "./RecentActionsPanel";
@@ -30,6 +32,8 @@ export default function DuplicatesView() {
   const loading = useDuplicatesStore((s) => s.loading);
   const error = useDuplicatesStore((s) => s.error);
   const setGroups = useDuplicatesStore((s) => s.setGroups);
+  const setHashing = useDuplicatesStore((s) => s.setHashing);
+  const setHashProgress = useDuplicatesStore((s) => s.setHashProgress);
   const setKeep = useDuplicatesStore((s) => s.setKeep);
   const setRecentActions = useDuplicatesStore((s) => s.setRecentActions);
   const setLoading = useDuplicatesStore((s) => s.setLoading);
@@ -59,7 +63,14 @@ export default function DuplicatesView() {
   }, []);
 
   useEffect(() => {
-    const unlisten = listen("hash-finished", () => {
+    const unlisten = listen<HashFinishedEvent>("hash-finished", (event) => {
+      const { files_hashed, errors } = event.payload;
+      showSuccessMessage(
+        files_hashed === 0 && errors === 0
+          ? "Nothing new to check: every possible duplicate was already compared."
+          : `Checked ${files_hashed.toLocaleString()} file${files_hashed === 1 ? "" : "s"}` +
+              (errors > 0 ? ` (${errors} could not be read)` : ""),
+      );
       refreshGroups();
     });
     return () => {
@@ -68,19 +79,30 @@ export default function DuplicatesView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Show the pass as running from the click itself: the first progress event
+  // only arrives once the candidate list is built, and before that the
+  // button looked like it had done nothing.
   function handleFindDuplicates() {
-    hashDuplicates().catch((err: unknown) => setError(String(err)));
+    setError(null);
+    setHashing(true);
+    setHashProgress({ filesHashed: 0, filesTotal: 0 });
+    hashDuplicates().catch((err: unknown) => {
+      setHashing(false);
+      setHashProgress(null);
+      setError(String(err));
+    });
   }
 
   function handleConfirmDelete() {
     const paths = pathsToTrash(groups, keepOverrides);
     if (paths.length === 0) return;
     setLoading(true);
+    setError(null);
     trashSelectedPaths(paths)
-      .then(() => {
-        showSuccessMessage(
-          `Sent ${paths.length} item${paths.length === 1 ? "" : "s"} to the Recycle Bin`,
-        );
+      .then((outcomes) => {
+        const summary = summarizeTrashOutcomes(outcomes, trashName());
+        if (summary.success) showSuccessMessage(summary.success);
+        if (summary.failure) setError(summary.failure);
         refreshGroups();
         refreshRecentActions();
       })
@@ -89,9 +111,14 @@ export default function DuplicatesView() {
   }
 
   function handleRestore(actionId: number) {
+    setError(null);
     restoreTrashAction(actionId)
-      .then(() => {
-        showSuccessMessage("Item restored");
+      .then((outcome) => {
+        if (outcome.ok) {
+          showSuccessMessage(`Restored to ${outcome.restored_path ?? "its original folder"}`);
+        } else {
+          setError(`Could not restore: ${outcome.reason ?? "unknown error"}`);
+        }
         refreshGroups();
         refreshRecentActions();
       })
@@ -115,8 +142,9 @@ export default function DuplicatesView() {
 
       {hashing && hashProgress && (
         <p className="text-sm text-[color:var(--color-atlas-muted)] mb-6">
-          Hashed {hashProgress.filesHashed.toLocaleString()} of{" "}
-          {hashProgress.filesTotal.toLocaleString()} candidate files...
+          {hashProgress.filesTotal === 0
+            ? "Looking for files that could be duplicates..."
+            : `Compared ${hashProgress.filesHashed.toLocaleString()} of ${hashProgress.filesTotal.toLocaleString()} candidate files (largest first, so the first few can take a while)...`}
         </p>
       )}
 

@@ -7,25 +7,34 @@ use atlas_core::{
     get_timeline, project_bursts, screenshot_bursts, Burst, Granularity, TimelineResponse,
     BURST_SAMPLE_LIMIT, PROJECT_BURST_MIN_COUNT, SCREENSHOT_BURST_MIN_COUNT,
 };
-use tauri::State;
+use tauri::AppHandle;
 use time::OffsetDateTime;
 
-use crate::state::AppState;
+use crate::state::run_blocking;
 
 const SECONDS_PER_DAY: i64 = 86_400;
+
+fn days_ago(days: u32) -> i64 {
+    OffsetDateTime::now_utc().unix_timestamp() - i64::from(days) * SECONDS_PER_DAY
+}
+
+fn since_unix(since_days: Option<u32>) -> Option<i64> {
+    since_days.map(days_ago)
+}
 
 /// The timeline histogram at `granularity`, optionally restricted to the
 /// last `since_days` days.
 #[tauri::command]
-pub fn get_life_timeline(
+pub async fn get_life_timeline(
     granularity: Granularity,
     since_days: Option<u32>,
-    state: State<'_, AppState>,
+    app: AppHandle,
 ) -> Result<TimelineResponse, String> {
-    let since_unix = since_days
-        .map(|days| OffsetDateTime::now_utc().unix_timestamp() - i64::from(days) * SECONDS_PER_DAY);
-    let conn = state.db.lock();
-    get_timeline(&conn, granularity, since_unix).map_err(|e| e.to_string())
+    run_blocking(app, move |state| {
+        get_timeline(&state.db.lock(), granularity, since_unix(since_days))
+            .map_err(|e| e.to_string())
+    })
+    .await
 }
 
 /// Days with an unusually high number of screenshot creations, optionally
@@ -37,38 +46,38 @@ pub fn get_life_timeline(
 /// only the histogram actually respected it while bursts silently always
 /// showed all-time data regardless of the selected window.
 #[tauri::command]
-pub fn get_screenshot_bursts(
+pub async fn get_screenshot_bursts(
     since_days: Option<u32>,
-    state: State<'_, AppState>,
+    app: AppHandle,
 ) -> Result<Vec<Burst>, String> {
-    let since_unix = since_days
-        .map(|days| OffsetDateTime::now_utc().unix_timestamp() - i64::from(days) * SECONDS_PER_DAY);
-    let conn = state.db.lock();
-    screenshot_bursts(
-        &conn,
-        SCREENSHOT_BURST_MIN_COUNT,
-        BURST_SAMPLE_LIMIT,
-        since_unix,
-    )
-    .map_err(|e| e.to_string())
+    run_blocking(app, move |state| {
+        screenshot_bursts(
+            &state.db.lock(),
+            SCREENSHOT_BURST_MIN_COUNT,
+            BURST_SAMPLE_LIMIT,
+            since_unix(since_days),
+        )
+        .map_err(|e| e.to_string())
+    })
+    .await
 }
 
 /// Folder-and-day pairs with an unusually high number of file creations at
 /// once, optionally restricted to the last `since_days` days. Thresholds are
 /// fixed (see `atlas_core::timeline`), not user-configurable yet.
 #[tauri::command]
-pub fn get_project_bursts(
+pub async fn get_project_bursts(
     since_days: Option<u32>,
-    state: State<'_, AppState>,
+    app: AppHandle,
 ) -> Result<Vec<Burst>, String> {
-    let since_unix = since_days
-        .map(|days| OffsetDateTime::now_utc().unix_timestamp() - i64::from(days) * SECONDS_PER_DAY);
-    let conn = state.db.lock();
-    project_bursts(
-        &conn,
-        PROJECT_BURST_MIN_COUNT,
-        BURST_SAMPLE_LIMIT,
-        since_unix,
-    )
-    .map_err(|e| e.to_string())
+    run_blocking(app, move |state| {
+        project_bursts(
+            &state.db.lock(),
+            PROJECT_BURST_MIN_COUNT,
+            BURST_SAMPLE_LIMIT,
+            since_unix(since_days),
+        )
+        .map_err(|e| e.to_string())
+    })
+    .await
 }

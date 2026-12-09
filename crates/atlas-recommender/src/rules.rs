@@ -16,13 +16,21 @@ use crate::types::{Confidence, Recommendation, RecommendationItem};
 
 const SECONDS_PER_DAY: i64 = 86_400;
 
-/// Folders with zero live children. Always safe to remove: an empty folder
-/// carries no data, so this is the highest-confidence rule in the set.
+/// Folders with zero live indexed children, excluding the roots the user
+/// chose to scan (an empty Music or Videos library folder is still the
+/// user's Music folder, not clutter).
+///
+/// "No indexed children" is not the same as "empty on disk": hidden files
+/// and skipped folders (`.git`, `node_modules`, ...) never reach the index.
+/// This rule stays a pure SQL read (ADR 0007); the on-disk emptiness check
+/// lives in the execute step (`atlas_core::actions::trash_paths`), which
+/// refuses any folder that still has contents when it is actually trashed.
 pub fn empty_folders(conn: &Connection) -> rusqlite::Result<Vec<Recommendation>> {
     let mut stmt = conn.prepare(
         "SELECT f.path, f.name, f.modified_at
          FROM files f
          WHERE f.is_dir = 1 AND f.removed_at IS NULL
+           AND f.path NOT IN (SELECT root FROM scans)
            AND NOT EXISTS (
                SELECT 1 FROM files c
                WHERE c.parent = f.path AND c.removed_at IS NULL
@@ -47,7 +55,9 @@ pub fn empty_folders(conn: &Connection) -> rusqlite::Result<Vec<Recommendation>>
     Ok(vec![Recommendation {
         kind: "empty_folders".to_string(),
         title: format!("{} empty folders", items.len()),
-        explanation: "These folders have nothing in them. Removing them is always safe."
+        explanation: "These folders have nothing indexed in them. Each one is re-checked on disk \
+                      before it is removed, so a folder that still holds hidden or skipped files \
+                      is left alone."
             .to_string(),
         confidence: Confidence::High,
         total_bytes: 0,
@@ -281,6 +291,43 @@ mod tests {
         assert_eq!(recs[0].items.len(), 1);
         assert_eq!(recs[0].items[0].path, "C:\\r\\empty");
         assert_eq!(recs[0].confidence, Confidence::High);
+    }
+
+    #[test]
+    fn empty_folders_never_suggests_a_scan_root_itself() {
+        let conn = make_conn();
+        seed(
+            &conn,
+            "C:\\Users\\me\\Music",
+            "C:\\Users\\me",
+            0,
+            Some(1),
+            "Folder",
+            true,
+        );
+        seed(
+            &conn,
+            "C:\\Users\\me\\Music\\old",
+            "C:\\Users\\me\\Music",
+            0,
+            Some(1),
+            "Folder",
+            true,
+        );
+        conn.execute(
+            "INSERT INTO scans (root, started_at, status) VALUES ('C:\\Users\\me\\Music', 1, 'completed')",
+            [],
+        )
+        .unwrap();
+        // Music has one child folder, so it is not empty yet; trash "old"
+        // (simulated) and Music becomes childless. It must still not be
+        // suggested: it is the user's own library folder they asked to map.
+        conn.execute(
+            "UPDATE files SET removed_at = 5 WHERE path = 'C:\\Users\\me\\Music\\old'",
+            [],
+        )
+        .unwrap();
+        assert!(empty_folders(&conn).unwrap().is_empty());
     }
 
     #[test]

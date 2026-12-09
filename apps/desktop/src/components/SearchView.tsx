@@ -44,6 +44,7 @@ export default function SearchView() {
     if (debounceRef.current) clearTimeout(debounceRef.current);
     if (queryText.trim().length === 0) {
       setResults([]);
+      setError(null);
       return;
     }
     debounceRef.current = setTimeout(() => {
@@ -53,8 +54,14 @@ export default function SearchView() {
         .then((hits) => {
           // A slower, older request can resolve after a newer one if the
           // user kept typing past the debounce window; only the latest
-          // request's results should ever be allowed to win.
-          if (requestId === requestIdRef.current) setResults(hits);
+          // request's results should ever be allowed to win. A successful
+          // search also clears an error left by an earlier, incomplete
+          // query (typing "size>" on the way to "size>10mb" is an error for
+          // a moment), which otherwise stayed on screen under valid results.
+          if (requestId === requestIdRef.current) {
+            setResults(hits);
+            setError(null);
+          }
         })
         .catch((err: unknown) => {
           if (requestId === requestIdRef.current) setError(String(err));

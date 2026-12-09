@@ -133,24 +133,61 @@ fn drill_down(
     })
 }
 
-/// Total live, filtered file size under `root` (the folder itself and every
-/// descendant). Uses an escaped `LIKE` prefix scan against the indexed
-/// `path` column rather than walking `parent` links recursively.
+/// Total live, filtered file size of every file anywhere under `root`.
+///
+/// Descendants are selected with a half-open *range* on the indexed `path`
+/// column, `root + sep <= path < root + (sep + 1)`, rather than walking
+/// `parent` links or using `LIKE 'root\%'`. Every descendant's path starts
+/// with `root + sep`, and in plain byte order those strings all sort inside
+/// that range (`\` is 0x5C, so the upper bound ends in `]` 0x5D; `/` is
+/// 0x2F, upper bound `0` 0x30). SQLite answers a range on the unique `path`
+/// index with an index seek. The earlier `LIKE` form could not use that
+/// index at all: SQLite's LIKE is case-insensitive by default, so its
+/// prefix optimization requires a `COLLATE NOCASE` index, and `path` has
+/// the default binary collation. Every drill-down was a full table scan per
+/// child folder (see `subtree_size_uses_the_path_index`). The range compare
+/// is also literal, so folder names containing `%` or `_` need no escaping.
 fn subtree_size(conn: &Connection, root: &str, filter: &StorageMapFilter) -> rusqlite::Result<i64> {
-    let pattern = format!("{}\\%", escape_like(root));
-    let category_clause = category_clause(filter, 3);
-    let since_clause = since_clause(filter, 4);
-    let sql = format!(
-        "SELECT COALESCE(SUM(size_bytes), 0) FROM files
-         WHERE is_dir = 0 AND removed_at IS NULL
-           AND (path = ?1 OR path LIKE ?2 ESCAPE '!')
-           {category_clause} {since_clause}"
-    );
+    let (lower, upper) = descendant_range(root);
     conn.query_row(
-        &sql,
-        rusqlite::params![root, pattern, filter.category, filter.since_unix],
+        &subtree_sql(filter),
+        rusqlite::params![lower, upper, filter.category, filter.since_unix],
         |r| r.get(0),
     )
+}
+
+/// The unary `+` on the non-path columns is SQLite's documented way to keep
+/// a term from being used for index selection. Without it the planner
+/// (lacking `ANALYZE` statistics) prefers `idx_files_removed` because
+/// `removed_at IS NULL` looks like an equality match, but nearly every row
+/// in a real index is live, so that "index" lookup visits the whole table.
+/// The path range is what actually narrows the rows.
+fn subtree_sql(filter: &StorageMapFilter) -> String {
+    let category_clause = category_clause(filter, 3);
+    let since_clause = since_clause(filter, 4);
+    format!(
+        "SELECT COALESCE(SUM(size_bytes), 0) FROM files
+         WHERE path >= ?1 AND path < ?2
+           AND +is_dir = 0 AND +removed_at IS NULL
+           {category_clause} {since_clause}"
+    )
+}
+
+/// `[lower, upper)` bounds covering exactly the paths strictly inside
+/// `root`. The separator is taken from `root` itself (a Windows path in the
+/// index always uses `\`, a Unix one `/`), falling back to the platform's
+/// for a separator-less root such as a trimmed drive root `C:` or `/`.
+fn descendant_range(root: &str) -> (String, String) {
+    let sep = if root.contains('\\') {
+        '\\'
+    } else if root.contains('/') {
+        '/'
+    } else {
+        std::path::MAIN_SEPARATOR
+    };
+    // The next character after the separator in byte order.
+    let after_sep = if sep == '\\' { ']' } else { '0' };
+    (format!("{root}{sep}"), format!("{root}{after_sep}"))
 }
 
 /// Total size of files that live directly inside `folder`, not in any
@@ -164,7 +201,7 @@ fn direct_files_size(
     let since_clause = since_clause(filter, 3);
     let sql = format!(
         "SELECT COALESCE(SUM(size_bytes), 0) FROM files
-         WHERE is_dir = 0 AND removed_at IS NULL AND parent = ?1
+         WHERE parent = ?1 AND +is_dir = 0 AND +removed_at IS NULL
            {category_clause} {since_clause}"
     );
     conn.query_row(
@@ -181,26 +218,18 @@ fn direct_files_size(
 /// whether this clause is "active".
 fn category_clause(filter: &StorageMapFilter, idx: u32) -> String {
     if filter.category.is_some() {
-        format!("AND category = ?{idx}")
+        format!("AND +category = ?{idx}")
     } else {
-        format!("AND (?{idx} IS NULL OR category = ?{idx})")
+        format!("AND (?{idx} IS NULL OR +category = ?{idx})")
     }
 }
 
 fn since_clause(filter: &StorageMapFilter, idx: u32) -> String {
     if filter.since_unix.is_some() {
-        format!("AND modified_at >= ?{idx}")
+        format!("AND +modified_at >= ?{idx}")
     } else {
-        format!("AND (?{idx} IS NULL OR modified_at >= ?{idx})")
+        format!("AND (?{idx} IS NULL OR +modified_at >= ?{idx})")
     }
-}
-
-/// Escape `%`, `_`, and the escape character itself (`!`) so a path
-/// containing any of them is matched literally rather than as a wildcard.
-/// Backslash cannot be the escape character here since Windows paths use it
-/// as the separator.
-fn escape_like(s: &str) -> String {
-    s.replace('!', "!!").replace('%', "!%").replace('_', "!_")
 }
 
 fn display_name(path: &str) -> String {
@@ -450,5 +479,102 @@ mod tests {
 
         let total = subtree_size(&conn, "C:\\r\\100%_done", &StorageMapFilter::default()).unwrap();
         assert_eq!(total, 42, "must not match the unrelated sibling file");
+    }
+
+    #[test]
+    fn a_sibling_sharing_the_folder_name_as_a_prefix_is_not_counted() {
+        let conn = make_conn();
+        seed_file(
+            &conn,
+            "C:\\r\\Desktop\\a.txt",
+            "C:\\r\\Desktop",
+            "a.txt",
+            10,
+            Some(1),
+            "Document",
+            false,
+        );
+        seed_file(
+            &conn,
+            "C:\\r\\Desktop2\\b.txt",
+            "C:\\r\\Desktop2",
+            "b.txt",
+            99,
+            Some(1),
+            "Document",
+            false,
+        );
+        seed_file(
+            &conn,
+            "C:\\r\\Desktop copy\\c.txt",
+            "C:\\r\\Desktop copy",
+            "c.txt",
+            77,
+            Some(1),
+            "Document",
+            false,
+        );
+        let total = subtree_size(&conn, "C:\\r\\Desktop", &StorageMapFilter::default()).unwrap();
+        assert_eq!(total, 10);
+    }
+
+    #[test]
+    fn unix_style_paths_are_aggregated_too() {
+        let conn = make_conn();
+        seed_file(
+            &conn,
+            "/home/me/docs/a.txt",
+            "/home/me/docs",
+            "a.txt",
+            5,
+            Some(1),
+            "Document",
+            false,
+        );
+        seed_file(
+            &conn,
+            "/home/me/docs/sub/b.txt",
+            "/home/me/docs/sub",
+            "b.txt",
+            7,
+            Some(1),
+            "Document",
+            false,
+        );
+        seed_file(
+            &conn,
+            "/home/me/docs2/c.txt",
+            "/home/me/docs2",
+            "c.txt",
+            100,
+            Some(1),
+            "Document",
+            false,
+        );
+        let total = subtree_size(&conn, "/home/me/docs", &StorageMapFilter::default()).unwrap();
+        assert_eq!(total, 12);
+    }
+
+    #[test]
+    fn subtree_size_uses_the_path_index() {
+        let conn = make_conn();
+        let plan: Vec<String> = conn
+            .prepare(&format!(
+                "EXPLAIN QUERY PLAN {}",
+                subtree_sql(&StorageMapFilter::default())
+            ))
+            .unwrap()
+            .query_map(
+                rusqlite::params!["C:\\r\\", "C:\\r]", None::<String>, None::<i64>],
+                |r| r.get::<_, String>(3),
+            )
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        let joined = plan.join(" | ");
+        assert!(
+            joined.contains("USING INDEX") && joined.contains("path>"),
+            "expected an index range seek on path, got: {joined}"
+        );
     }
 }

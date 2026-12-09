@@ -63,6 +63,11 @@ pub fn plan(query: &SearchQuery, now_unix: i64, limit: u32) -> PlannedQuery {
                 conditions.push(format!("LOWER(f.extension) = ?{}", params.len() + 1));
                 params.push(Param::Text(ext.clone()));
             }
+            Filter::Kind(kind) => {
+                // The classifier stores categories capitalized ("Image").
+                conditions.push(format!("f.category = ?{}", params.len() + 1));
+                params.push(Param::Text(capitalize(kind)));
+            }
             Filter::InFolder(substr) => {
                 conditions.push(format!("f.parent LIKE ?{} ESCAPE '!'", params.len() + 1));
                 params.push(Param::Text(format!("%{}%", escape_like(substr))));
@@ -111,6 +116,13 @@ const fn cmp_op(cmp: Cmp) -> &'static str {
         Cmp::Lt => "<",
         Cmp::Le => "<=",
     }
+}
+
+fn capitalize(word: &str) -> String {
+    let mut chars = word.chars();
+    chars.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(chars).collect()
+    })
 }
 
 const fn invert_cmp(cmp: Cmp) -> Cmp {
@@ -173,6 +185,14 @@ mod tests {
         let plan = plan(&q, 1_000, 50);
         assert!(plan.sql.contains("LOWER(f.extension) = ?"));
         assert!(plan.params.contains(&Param::Text("pdf".to_string())));
+    }
+
+    #[test]
+    fn kind_filter_matches_the_classifier_category_spelling() {
+        let q = parse("kind:videos").unwrap();
+        let plan = plan(&q, 1_000, 50);
+        assert!(plan.sql.contains("f.category = ?"));
+        assert!(plan.params.contains(&Param::Text("Video".to_string())));
     }
 
     #[test]

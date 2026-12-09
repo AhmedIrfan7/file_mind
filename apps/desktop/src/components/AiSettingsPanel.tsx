@@ -12,6 +12,7 @@ export default function AiSettingsPanel() {
   const setSettings = useAiStore((s) => s.setSettings);
   const status = useAiStore((s) => s.status);
   const setStatus = useAiStore((s) => s.setStatus);
+  const setError = useAiStore((s) => s.setError);
   // Local draft only for the cloud sub-form, which has its own explicit Save
   // button; the chat-model dropdown below applies immediately and reads
   // straight from the store, so it never needs a separate draft copy that
@@ -26,7 +27,12 @@ export default function AiSettingsPanel() {
   }
 
   async function save(next: AiSettings) {
-    await setAiSettings(next);
+    try {
+      await setAiSettings(next);
+    } catch (err: unknown) {
+      setError(`Could not save AI settings: ${String(err)}`);
+      return;
+    }
     setSettings(next);
     setSaved(true);
     // The status banner's "no chat model configured" warning is derived from
@@ -124,7 +130,14 @@ export default function AiSettingsPanel() {
           )}
 
           <div className="flex items-center gap-3 mt-3">
-            <Button variant="primary" size="sm" onClick={() => void save(draft)}>
+            <Button
+              variant="primary"
+              size="sm"
+              // The draft was copied when this panel opened; the chat-model
+              // dropdown above saves immediately and may have changed since,
+              // so the live value wins rather than being reverted.
+              onClick={() => void save({ ...draft, chat_model: settings.chat_model })}
+            >
               Save
             </Button>
             {saved && <span className="text-xs text-[color:var(--color-atlas-muted)]">Saved.</span>}

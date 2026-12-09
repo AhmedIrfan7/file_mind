@@ -4,6 +4,10 @@
 //! Grammar, informally:
 //!
 //! - `type:<ext>` restricts to files with that extension (no leading dot).
+//! - `kind:<category>` restricts to one classifier category: `image`, `video`,
+//!   `audio`, `document`, `archive`, `installer`, `code`, `folder`, `other`
+//!   (case-insensitive, plural accepted: `kind:videos`). Where `type:` is one
+//!   extension, `kind:` is every format in a category at once.
 //! - `in:<substr>` restricts to files whose parent folder contains `<substr>`.
 //! - `size>10mb`, `size<500kb`, `size>=1gb`, `size<=2tb` restrict by file size.
 //!   Units: b, kb, mb, gb, tb (case-insensitive, default is bytes).
@@ -24,6 +28,8 @@ pub enum ParseError {
     InvalidSize(String),
     #[error("invalid age value in {0:?}")]
     InvalidAge(String),
+    #[error("unknown kind in {0:?} (expected one of: image, video, audio, document, archive, installer, code, folder, other)")]
+    InvalidKind(String),
     #[error("unclosed quote in query")]
     UnclosedQuote,
 }
@@ -41,6 +47,8 @@ pub enum Cmp {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Filter {
     Extension(String),
+    /// A classifier category, lowercase singular (one of `KINDS`).
+    Kind(String),
     InFolder(String),
     Size {
         cmp: Cmp,
@@ -71,6 +79,10 @@ pub fn parse(input: &str) -> Result<SearchQuery> {
             filters.push(Filter::Extension(
                 rest.trim_start_matches('.').to_lowercase(),
             ));
+        } else if let Some(rest) = token.strip_prefix("kind:") {
+            let kind =
+                normalize_kind(rest).ok_or_else(|| ParseError::InvalidKind(token.clone()))?;
+            filters.push(Filter::Kind(kind));
         } else if let Some(rest) = token.strip_prefix("in:") {
             filters.push(Filter::InFolder(rest.to_string()));
         } else if let Some((cmp, rest)) = strip_cmp_prefix(&token, "size") {
@@ -89,6 +101,35 @@ pub fn parse(input: &str) -> Result<SearchQuery> {
         text: (!text_parts.is_empty()).then(|| text_parts.join(" ")),
         filters,
     })
+}
+
+/// Every value `kind:` accepts, lowercase singular.
+///
+/// Mirrors the classifier's
+/// categories (`atlas_core::classifier::Category`); this crate cannot depend
+/// on `atlas-core`, so the list is restated here and the planner maps each
+/// back to the classifier's capitalized spelling.
+pub const KINDS: &[&str] = &[
+    "image",
+    "video",
+    "audio",
+    "document",
+    "archive",
+    "installer",
+    "code",
+    "folder",
+    "other",
+];
+
+/// `"Videos"` -> `Some("video")`, `"pdf"` -> `None`.
+#[must_use]
+pub fn normalize_kind(value: &str) -> Option<String> {
+    let lower = value.trim().to_lowercase();
+    let singular = lower
+        .strip_suffix('s')
+        .filter(|s| KINDS.contains(s))
+        .map_or_else(|| lower.clone(), str::to_string);
+    KINDS.contains(&singular.as_str()).then_some(singular)
 }
 
 fn strip_cmp_prefix<'a>(token: &'a str, key: &str) -> Option<(Cmp, &'a str)> {
@@ -202,6 +243,28 @@ mod tests {
         let q = parse("type:PDF").unwrap();
         assert_eq!(q.filters, vec![Filter::Extension("pdf".into())]);
         assert!(q.text.is_none());
+    }
+
+    #[test]
+    fn kind_filter_accepts_case_and_plural() {
+        assert_eq!(
+            parse("kind:video").unwrap().filters,
+            vec![Filter::Kind("video".into())]
+        );
+        assert_eq!(
+            parse("kind:Images").unwrap().filters,
+            vec![Filter::Kind("image".into())]
+        );
+        assert_eq!(
+            parse("kind:DOCUMENTS").unwrap().filters,
+            vec![Filter::Kind("document".into())]
+        );
+    }
+
+    #[test]
+    fn unknown_kind_is_an_error_not_a_silent_no_match() {
+        assert!(matches!(parse("kind:pdf"), Err(ParseError::InvalidKind(_))));
+        assert!(matches!(parse("kind:"), Err(ParseError::InvalidKind(_))));
     }
 
     #[test]

@@ -53,7 +53,10 @@ pub use indexer::{
     record_volume, root_prefix, run as index_run, run_with_progress as index_run_with_progress,
     IndexError, IndexProgress, IndexStats, ScanMeta,
 };
-pub use safety::{check_paths, seed_defaults as seed_protected_paths, GuardrailDecision};
+pub use safety::{
+    check_paths, normalize_for_guardrail as normalize_path, seed_defaults as seed_protected_paths,
+    GuardrailDecision,
+};
 pub use scanner::{scan, ScanConfig, ScanEvent, ScanReport};
 pub use skip_rules::SkipRules;
 pub use storage_map::{get_storage_map, StorageMapFilter, StorageMapResponse, StorageNode};

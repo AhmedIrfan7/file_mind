@@ -56,3 +56,7 @@ Negative / accepted limitations:
 - `apps/desktop/src-tauri/src/duplicate_commands.rs`
 - ADR 0003 (SQLite single-writer model) — trash/restore share the same mutex-guarded connection as everything else
 - ADR 0004 (skip rules vs protected paths) — this ADR implements the enforcement side of that design
+
+## Update (2026-12-08)
+
+The re-find-by-fields design above failed on a default Windows install: the `trash` crate lists Recycle Bin items by their shell display name, which omits the extension when Explorer hides extensions (the default), so the lookup right after deleting never matched, no `actions_log` row was written, and undo silently never worked. `send_then_restore_roundtrips` passed on the original development machine (extensions shown) and fails on a default install. ADR 0015 records the fix: the handle now carries the trash's own unique item id and restores by it (which also closes the same-name/same-second race noted above), and restores always use the real recorded file name. The integration test passes on a default install again.

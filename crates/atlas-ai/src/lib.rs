@@ -16,13 +16,16 @@
 //! - `ollama` local provider talking to a local Ollama instance
 //! - `cloud` opt-in OpenAI-compatible cloud provider
 //! - `embeddings` the embedding index and cosine-similarity semantic search
-//! - `query_translation` natural language to filter-DSL translation
+//! - `query_rules` deterministic built-in translation for common phrasings
+//! - `query_translation` natural language to filter-DSL translation (rules
+//!   first, then the chat model, validated and repaired; see ADR 0013)
 //! - `settings` AI configuration storage
 
 pub mod cloud;
 pub mod embeddings;
 pub mod ollama;
 pub mod provider;
+pub mod query_rules;
 pub mod query_translation;
 pub mod settings;
 
@@ -33,5 +36,6 @@ pub use embeddings::{
 };
 pub use ollama::OllamaProvider;
 pub use provider::{AiError, ChatProvider, EmbeddingProvider, Result};
-pub use query_translation::{translate, TranslatedQuery};
+pub use query_rules::translate_with_rules;
+pub use query_translation::{translate, translate_with_model, TranslatedQuery, TranslationSource};
 pub use settings::{get_settings, set_settings, AiSettings};

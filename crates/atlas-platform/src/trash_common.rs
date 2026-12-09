@@ -36,9 +36,25 @@ const HANDLE_KIND: &str = "os-trash";
 #[derive(Debug, Serialize, Deserialize)]
 struct HandleToken {
     original_parent: String,
+    /// The item's real file name, including its extension. Never taken from
+    /// the trash listing (see `listed_name_matches`).
     name: String,
     time_deleted: i64,
+    /// The OS trash's own unique id for this exact item (on Windows, its
+    /// `C:\$Recycle.Bin\<SID>\$R...` path; on Linux, its `.trashinfo` path).
+    /// Restoring by id cannot confuse two same-named files deleted from the
+    /// same folder in the same second. `None` in handles written by v1.0.0,
+    /// which fall back to matching by parent + name + deletion time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    trash_id: Option<String>,
 }
+
+/// How far (in seconds) the OS trash's recorded deletion time may sit
+/// outside the wall-clock window measured around `trash::delete`. The
+/// Recycle Bin stores whole seconds, so a boundary-straddling delete can
+/// round either way.
+#[cfg(not(target_os = "macos"))]
+const DELETE_TIME_SLACK_SECS: i64 = 2;
 
 /// Send `path` to the OS trash and return a handle that can later be passed
 /// to `restore_from_trash`.
@@ -55,15 +71,22 @@ pub fn send_to_trash(path: &Path) -> Result<TrashHandle> {
         .ok_or_else(|| PlatformError::Api(format!("path has no file name: {}", path.display())))?
         .to_owned();
 
+    let deleted_not_before = now_unix();
     trash::delete(path).map_err(|e| PlatformError::Api(format!("send to trash failed: {e}")))?;
+    let deleted_not_after = now_unix();
 
-    let deleted_after = now_unix();
-    let item = find_matching_item(&parent, &name.to_string_lossy(), deleted_after)?;
+    let item = find_matching_item(
+        &parent,
+        &name.to_string_lossy(),
+        deleted_not_before,
+        deleted_not_after,
+    )?;
 
     let token = HandleToken {
         original_parent: parent.to_string_lossy().into_owned(),
         name: name.to_string_lossy().into_owned(),
         time_deleted: item.time_deleted,
+        trash_id: Some(item.id.to_string_lossy().into_owned()),
     };
     Ok(TrashHandle {
         kind: HANDLE_KIND.to_string(),
@@ -97,6 +120,7 @@ pub fn send_to_trash(path: &Path) -> Result<TrashHandle> {
         original_parent: parent.to_string_lossy().into_owned(),
         name: name.to_string_lossy().into_owned(),
         time_deleted: now_unix(),
+        trash_id: None,
     };
     Ok(TrashHandle {
         kind: HANDLE_KIND.to_string(),
@@ -123,17 +147,55 @@ pub fn restore_from_trash(handle: &TrashHandle) -> Result<PathBuf> {
         .map_err(|e| PlatformError::Api(format!("list trash failed: {e}")))?;
     let item = all_items
         .into_iter()
-        .find(|i| {
-            i.name.to_string_lossy() == token.name
-                && i.original_parent == parent
-                && i.time_deleted == token.time_deleted
+        .find(|i| match &token.trash_id {
+            Some(id) => i.id.to_string_lossy() == id.as_str(),
+            None => {
+                listed_name_matches(&i.name.to_string_lossy(), &token.name)
+                    && i.original_parent == parent
+                    && i.time_deleted == token.time_deleted
+            }
         })
         .ok_or_else(|| PlatformError::NotFound(parent.join(&token.name)))?;
 
     let restored_path = parent.join(&token.name);
+    if restored_path.exists() {
+        return Err(PlatformError::Api(format!(
+            "cannot restore: {} already exists",
+            restored_path.display()
+        )));
+    }
+    // `restore_all` moves the item back under `item.name`, which on Windows
+    // is the shell *display* name and loses the extension when Explorer hides
+    // extensions (see `listed_name_matches`). Restoring under the real,
+    // recorded file name instead keeps `report.pdf` from coming back as
+    // `report`.
+    let item = trash::TrashItem {
+        name: token.name.into(),
+        ..item
+    };
     trash::os_limited::restore_all([item])
         .map_err(|e| PlatformError::Api(format!("restore from trash failed: {e}")))?;
     Ok(restored_path)
+}
+
+/// Whether a name reported by the OS trash listing refers to a file whose
+/// real name is `real_name`.
+///
+/// On Windows, `trash::os_limited::list` reports each item's shell display
+/// name, which follows Explorer's "Hide extensions for known file types"
+/// setting (on by default): `report.pdf` is listed as `report` there and as
+/// `report.pdf` on a machine with extensions shown. Comparing only against
+/// the full name made every trash look "lost" right after deleting it on a
+/// default Windows install, so undo silently never worked there. On Linux
+/// the listing always carries the full name; accepting the stem as well is
+/// harmless because parent folder and deletion time (or the trash id) must
+/// also match.
+#[cfg(not(target_os = "macos"))]
+fn listed_name_matches(listed: &str, real_name: &str) -> bool {
+    listed == real_name
+        || Path::new(real_name)
+            .file_stem()
+            .is_some_and(|stem| stem.to_string_lossy() == listed)
 }
 
 /// Not supported on macOS: see module docs for why.
@@ -146,16 +208,26 @@ pub const fn restore_from_trash(_handle: &TrashHandle) -> Result<PathBuf> {
     Err(PlatformError::Unsupported)
 }
 
+/// The trash entry `trash::delete` just created for `parent\name`: same
+/// original folder, a listed name that refers to `name`, and a deletion time
+/// inside the window measured around the delete call. Newest wins if an
+/// older same-named item from the same folder is also still in the trash.
 #[cfg(not(target_os = "macos"))]
-fn find_matching_item(parent: &Path, name: &str, not_after: i64) -> Result<trash::TrashItem> {
+fn find_matching_item(
+    parent: &Path,
+    name: &str,
+    not_before: i64,
+    not_after: i64,
+) -> Result<trash::TrashItem> {
     let items = trash::os_limited::list()
         .map_err(|e| PlatformError::Api(format!("list trash failed: {e}")))?;
     items
         .into_iter()
         .filter(|i| {
-            i.name.to_string_lossy() == name
+            listed_name_matches(&i.name.to_string_lossy(), name)
                 && i.original_parent == parent
-                && i.time_deleted <= not_after
+                && i.time_deleted >= not_before - DELETE_TIME_SLACK_SECS
+                && i.time_deleted <= not_after + DELETE_TIME_SLACK_SECS
         })
         .max_by_key(|i| i.time_deleted)
         .ok_or_else(|| {
@@ -178,6 +250,29 @@ mod tests {
     use super::*;
     use std::fs;
     use tempfile::tempdir;
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn listed_name_matches_full_name_or_extensionless_display_name() {
+        // Explorer showing extensions (and Linux): the full name is listed.
+        assert!(listed_name_matches("report.pdf", "report.pdf"));
+        // Windows default ("Hide extensions for known file types"): the
+        // listing drops the last extension. This exact case made every
+        // trash on a default Windows install fail its post-delete lookup.
+        assert!(listed_name_matches("report", "report.pdf"));
+        assert!(listed_name_matches("archive.tar", "archive.tar.gz"));
+        assert!(listed_name_matches(".gitignore", ".gitignore"));
+        assert!(!listed_name_matches("report", "report-final.pdf"));
+        assert!(!listed_name_matches("other.pdf", "report.pdf"));
+    }
+
+    #[test]
+    fn handles_written_by_v1_0_0_without_a_trash_id_still_parse() {
+        let v1_token = r#"{"original_parent":"C:\\r","name":"a.txt","time_deleted":5}"#;
+        let token: HandleToken = serde_json::from_str(v1_token).expect("v1 token parses");
+        assert_eq!(token.name, "a.txt");
+        assert!(token.trash_id.is_none());
+    }
 
     // These tests touch the REAL OS Recycle Bin / Trash. They are marked
     // `ignore` so `cargo test` and CI stay side-effect-free; run explicitly

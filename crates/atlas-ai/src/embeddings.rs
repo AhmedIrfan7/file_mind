@@ -47,18 +47,37 @@ pub struct SimilarFile {
 ///
 /// Switching embedding models naturally means every file is "pending" again,
 /// since the model name is part of what makes a row current.
-pub fn build_embedding_index(
-    conn: &Connection,
+///
+/// `lock_db` hands out the connection only for the short SQL steps (read
+/// the pending list, store one vector). It is never held across
+/// `provider.embed`, a network call to Ollama: a full build makes one such
+/// call per file (tens of thousands of them), and holding the app's single
+/// shared connection for all of it froze every other database command for
+/// the whole build. Same discipline ADR 0011 already applied to
+/// `semantic_search_files` and `get_ai_status`. Tests pass `|| &conn`; the
+/// app passes `|| state.db.lock()`.
+pub fn build_embedding_index<G>(
+    lock_db: impl Fn() -> G,
     provider: &dyn EmbeddingProvider,
     now: i64,
     cancel: &AtomicBool,
     mut on_progress: impl FnMut(EmbedProgress),
-) -> rusqlite::Result<EmbedStats> {
+) -> rusqlite::Result<EmbedStats>
+where
+    G: std::ops::Deref<Target = Connection>,
+{
     let model = provider.model_name();
-    let candidates = pending_files(conn, model)?;
+    let candidates = pending_files(&lock_db(), model)?;
     let files_total = candidates.len() as u64;
     let mut files_embedded = 0u64;
     let mut errors = 0u64;
+
+    // Report the total up front, before the first (network) call, so the UI
+    // can show the build has started.
+    on_progress(EmbedProgress {
+        files_embedded: 0,
+        files_total,
+    });
 
     for (path, name, category, parent) in candidates {
         if cancel.load(Ordering::Relaxed) {
@@ -67,7 +86,7 @@ pub fn build_embedding_index(
         let text = embedding_text(&name, category.as_deref(), &parent);
         match provider.embed(&text) {
             Ok(vector) => {
-                store_embedding(conn, &path, model, &vector, now)?;
+                store_embedding(&lock_db(), &path, model, &vector, now)?;
                 files_embedded += 1;
             }
             Err(err) => {
@@ -391,13 +410,13 @@ mod tests {
         let provider = FakeEmbedder::new("test-model");
         let cancel = AtomicBool::new(false);
 
-        let stats = build_embedding_index(&conn, &provider, 100, &cancel, |_| {}).unwrap();
+        let stats = build_embedding_index(|| &conn, &provider, 100, &cancel, |_| {}).unwrap();
         assert_eq!(stats.files_embedded, 2);
         assert_eq!(stats.errors, 0);
         assert_eq!(*provider.calls.lock().unwrap(), 2);
 
         // Running again finds nothing left to embed.
-        let stats_again = build_embedding_index(&conn, &provider, 200, &cancel, |_| {}).unwrap();
+        let stats_again = build_embedding_index(|| &conn, &provider, 200, &cancel, |_| {}).unwrap();
         assert_eq!(stats_again.files_embedded, 0);
     }
 
@@ -408,10 +427,10 @@ mod tests {
         let cancel = AtomicBool::new(false);
 
         let old_provider = FakeEmbedder::new("old-model");
-        build_embedding_index(&conn, &old_provider, 100, &cancel, |_| {}).unwrap();
+        build_embedding_index(|| &conn, &old_provider, 100, &cancel, |_| {}).unwrap();
 
         let new_provider = FakeEmbedder::new("new-model");
-        let stats = build_embedding_index(&conn, &new_provider, 200, &cancel, |_| {}).unwrap();
+        let stats = build_embedding_index(|| &conn, &new_provider, 200, &cancel, |_| {}).unwrap();
         assert_eq!(
             stats.files_embedded, 1,
             "new model has no rows yet, so the file is pending again"
@@ -448,7 +467,7 @@ mod tests {
         provider.set("financial paperwork", vec![1.0, 0.0]);
 
         let cancel = AtomicBool::new(false);
-        build_embedding_index(&conn, &provider, 100, &cancel, |_| {}).unwrap();
+        build_embedding_index(|| &conn, &provider, 100, &cancel, |_| {}).unwrap();
 
         let results = semantic_search(&conn, &provider, "financial paperwork", 5).unwrap();
         assert_eq!(results[0].path, "C:\\r\\invoice.pdf");
@@ -461,7 +480,7 @@ mod tests {
         seed_file(&conn, "C:\\r\\a.txt", "C:\\r", "a.txt", "Document");
         let provider = FakeEmbedder::new("test-model");
         let cancel = AtomicBool::new(false);
-        build_embedding_index(&conn, &provider, 100, &cancel, |_| {}).unwrap();
+        build_embedding_index(|| &conn, &provider, 100, &cancel, |_| {}).unwrap();
 
         conn.execute(
             "UPDATE files SET removed_at = 999 WHERE path = 'C:\\r\\a.txt'",

@@ -16,20 +16,68 @@ mod storage_commands;
 mod timeline_commands;
 mod volume;
 
+use std::path::Path;
+
 use tauri::Manager;
+use tracing_subscriber::EnvFilter;
 
 use crate::state::AppState;
 
+/// Above this size the log is rotated to `atlas.log.1` at the next launch.
+const LOG_ROTATE_BYTES: u64 = 10 * 1024 * 1024;
+
+/// Logging as `docs/ARCHITECTURE.md` describes it: human-readable to stdout
+/// in dev builds; structured JSON appended to `<app log dir>/atlas.log` in
+/// release builds, which on Windows have no console at all, so stdout-only
+/// logging (what v1.0.0 did) went nowhere. Rotation is deliberately simple
+/// (one previous file, checked at startup) rather than a new dependency.
+/// Panics are logged with a backtrace before the release profile's
+/// `panic = "abort"` ends the process. No file contents are ever logged;
+/// only paths, sizes, counts and error kinds.
+fn init_logging(log_dir: &Path) {
+    let filter = || EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
+    if cfg!(debug_assertions) {
+        tracing_subscriber::fmt().with_env_filter(filter()).init();
+    } else {
+        let _ = std::fs::create_dir_all(log_dir);
+        let path = log_dir.join("atlas.log");
+        if std::fs::metadata(&path).is_ok_and(|m| m.len() > LOG_ROTATE_BYTES) {
+            let _ = std::fs::rename(&path, log_dir.join("atlas.log.1"));
+        }
+        match std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+        {
+            Ok(file) => tracing_subscriber::fmt()
+                .json()
+                .with_env_filter(filter())
+                .with_writer(std::sync::Mutex::new(file))
+                .init(),
+            Err(_) => tracing_subscriber::fmt().with_env_filter(filter()).init(),
+        }
+    }
+    std::panic::set_hook(Box::new(|info| {
+        tracing::error!(
+            panic = %info,
+            backtrace = %std::backtrace::Backtrace::force_capture(),
+            "panic"
+        );
+    }));
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tracing_subscriber::fmt::init();
-
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
+            if let Ok(log_dir) = app.path().app_log_dir() {
+                init_logging(&log_dir);
+            }
+            tracing::info!(version = env!("CARGO_PKG_VERSION"), "File Atlas starting");
             let data_dir = app
                 .path()
                 .app_data_dir()

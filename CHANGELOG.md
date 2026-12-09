@@ -6,6 +6,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+Hardening from an end-to-end verification of the running app on a fresh Windows 11 install with a real 12,000-file index. Decisions recorded in ADR 0013, ADR 0014 and ADR 0015.
+
+### Fixed
+
+- **Undo never worked on a default Windows install.** The Recycle Bin listing reports Explorer display names, which drop the extension when extensions are hidden (the Windows default), so every trash failed its post-delete lookup: no undo entry, and the file stayed "live" in the index. Trash handles now record the Recycle Bin's own item id and restore by it, under the real file name.
+- **Delete guardrail could be sidestepped by an equivalent path spelling** (`C:/Windows/...`, doubled separators, `..`). Paths are normalized before every check.
+- **The home folder, its well-known folders and scan roots can no longer be trashed themselves** (their contents still can), as ADR 0004 always intended.
+- **"Empty folders" could hold real data.** Folders containing only hidden files or skipped directories (`.git`, `node_modules`, ...) were suggested as "always safe" and pre-selected; on a real index this included a folder holding `.aws` and `.azure`. Folders are now re-checked on disk at execution, and scan roots are never suggested.
+- **A cancelled rescan marked every not-yet-visited file as removed.** The removal sweep now only runs after a complete walk.
+- **The same folder spelled two ways was indexed twice** (doubling every total). Scan roots are normalized to one canonical path, and de-duplicated, before walking.
+- **A stale content hash survived edits**, so Duplicates could offer to delete one of two files that were no longer identical. Rescans now drop the hash of any file whose size or modification time changed.
+- **The window froze during AI queries, hash passes and index builds.** Commands now run off the main thread, and background jobs hold the database lock per step instead of for their whole run.
+- **Delete and restore results were misreported.** The UI announced the number of items _requested_; it now reports what actually moved, what was left alone and why, and restore failures. Restored items leave "Recently deleted" and cannot be restored twice.
+- **"Ask in plain English" rarely translated anything** with the small local models it targets, including the UI's own placeholder example. Translation is now built-in rules first, the model second with per-token repair, and model free text must come from the user's own words.
+- Storage map folder sizes used a `LIKE` query that could not use the `path` index (a full table scan per child folder); now an index range seek, which also handles `/`-separated paths.
+- Search kept showing a stale error after the query became valid again; the AI settings "Save" reverted a just-changed chat model; "Add more folders" had no way back; the scanning screen briefly showed the previous scan's progress; a fast double-click on "Build search index" failed silently.
+- Release builds now write the structured JSON log file `docs/ARCHITECTURE.md` describes (they previously logged only to a console that release builds do not have), including panics with a backtrace.
+
+### Added
+
+- `kind:<category>` search filter (`kind:video`, `kind:images`).
+- Migration 0006: the FTS sync trigger only fires when `name` or `path` change, instead of on every rescan, hash and soft-delete.
+- Default window size 1200x820 (was 800x600), with a minimum size.
+
 ## [1.0.0] - 2026-08-06
 
 ### Added

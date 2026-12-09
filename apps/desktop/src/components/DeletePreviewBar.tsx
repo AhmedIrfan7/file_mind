@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { formatBytes } from "../lib/format";
+import { trashName } from "../lib/outcomes";
 import Button from "./ui/Button";
 
 interface Props {
@@ -40,8 +41,9 @@ export default function DeletePreviewBar({
         {confirming ? (
           <div>
             <p className="text-sm mb-2">
-              Send <span className="font-semibold">{pathCount}</span> files (
-              {formatBytes(bytesToFree)}) to the Recycle Bin?
+              Send <span className="font-semibold">{pathCount}</span> item
+              {pathCount === 1 ? "" : "s"} ({formatBytes(bytesToFree)}) to the {trashName()}? You
+              can undo this from &ldquo;Recently deleted&rdquo;.
             </p>
             <ul className="max-h-32 overflow-y-auto text-xs text-[color:var(--color-atlas-muted)] mb-3 space-y-0.5">
               {paths.map((p) => (
@@ -62,8 +64,8 @@ export default function DeletePreviewBar({
         ) : (
           <div className="flex items-center justify-between">
             <p className="text-sm">
-              <span className="font-semibold">{pathCount}</span> files selected,{" "}
-              {formatBytes(bytesToFree)} to free
+              <span className="font-semibold">{pathCount}</span> item{pathCount === 1 ? "" : "s"}{" "}
+              selected, {formatBytes(bytesToFree)} to free
             </p>
             <Button variant="primary" onClick={() => setConfirming(true)}>
               Review &amp; delete

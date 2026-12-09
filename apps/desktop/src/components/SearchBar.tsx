@@ -16,7 +16,7 @@ export default function SearchBar({ value, onChange, onSave, canSave }: Props) {
         autoFocus
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        placeholder="resume  type:pdf  size>10mb  age<1y  in:downloads"
+        placeholder="resume  type:pdf  kind:video  size>10mb  age<1y  in:downloads"
         className="flex-1 py-3"
       />
       <Button onClick={onSave} disabled={!canSave} className="shrink-0 py-3">

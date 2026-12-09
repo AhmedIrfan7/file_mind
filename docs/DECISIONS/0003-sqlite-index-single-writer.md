@@ -48,3 +48,7 @@ Negative:
 ## Alternatives revisited
 
 If SQLite performance ever becomes a real bottleneck at 10M+ rows, the escape hatch is: keep the schema as-is but move to `rusqlite`'s `Connection::pragma_update` for `mmap_size` and `page_size` tuning, sharded by volume. A full store swap is not currently on the table.
+
+## Update (2026-12-08)
+
+As built, the app uses one connection behind a mutex for both reads and writes (see `docs/ARCHITECTURE.md`), not a writer task plus a read pool, and the scanner-to-indexer channel is unbounded. Both are recorded there as the current trade-off. ADR 0014 records how long-running work now avoids monopolizing that single connection: commands run off the main thread, and background jobs (hashing, the semantic index) take the lock per step instead of for their whole run.

@@ -64,6 +64,16 @@ pub fn trash_paths(
             continue;
         }
 
+        if let Some(reason) = non_empty_folder_reason(std::path::Path::new(&decision.path)) {
+            outcomes.push(TrashOutcome {
+                path: decision.path,
+                ok: false,
+                reason: Some(reason),
+                action_id: None,
+            });
+            continue;
+        }
+
         match platform.send_to_trash(std::path::Path::new(&decision.path)) {
             Ok(handle) => {
                 let action_id = log_trash(conn, &decision.path, &handle, now)?;
@@ -87,8 +97,42 @@ pub fn trash_paths(
     Ok(outcomes)
 }
 
+/// Why a folder must not be trashed, if it is a folder that still has
+/// anything in it on disk right now.
+///
+/// File Atlas only ever trashes individual files and folders its index
+/// believes are empty (the cleanup "empty folders" rule). But the index
+/// deliberately never sees hidden files or skipped directories (`.git`,
+/// `node_modules`, ... see `SkipRules`), so "no indexed children" is not the
+/// same claim as "empty". Verified against a real index: of 192 folders the
+/// empty-folders rule pre-selected, 11 were not empty on disk, including one
+/// holding `.aws` and `.azure` credential folders. Re-checking the real
+/// directory at execution time is the last line of defense, regardless of
+/// which feature produced the request. A folder that cannot be read is
+/// treated the same way: if emptiness cannot be confirmed, it stays.
+fn non_empty_folder_reason(path: &std::path::Path) -> Option<String> {
+    let is_real_dir = std::fs::symlink_metadata(path).is_ok_and(|m| m.is_dir());
+    if !is_real_dir {
+        return None;
+    }
+    match std::fs::read_dir(path) {
+        Ok(mut entries) => entries.next().map(|_| {
+            "folder is not empty on disk: it holds files File Atlas does not index (hidden files \
+             or skipped folders such as .git or node_modules), so it was left alone"
+                .to_string()
+        }),
+        Err(err) => Some(format!(
+            "could not confirm the folder is empty ({err}), so it was left alone"
+        )),
+    }
+}
+
 /// Restore the file trashed by the `actions_log` row `action_id`. No-op on
 /// the index if the row is not a reversible trash action.
+///
+/// A successful restore marks the trash row non-reversible, so the same
+/// item cannot be "restored" twice and drops out of the recently-deleted
+/// list (which only shows items that are still in the trash).
 pub fn restore_action(
     conn: &Connection,
     platform: &dyn PlatformFs,
@@ -109,6 +153,10 @@ pub fn restore_action(
             let restored_str = restored.to_string_lossy().into_owned();
             clear_removed(conn, &path_from, now)?;
             log_restore(conn, &path_from, &restored_str, now)?;
+            conn.execute(
+                "UPDATE actions_log SET reversible = 0 WHERE id = ?1",
+                rusqlite::params![action_id],
+            )?;
             Ok(RestoreOutcome {
                 action_id,
                 ok: true,
@@ -125,8 +173,10 @@ pub fn restore_action(
     }
 }
 
-/// The `limit` most recent trash actions, newest first. Used to power an
-/// undo / "recently deleted" panel.
+/// The `limit` most recent trash actions that can still be undone.
+///
+/// Newest first, for an undo / "recently deleted" panel. Already-restored
+/// items are excluded so the panel never offers a restore that cannot work.
 pub fn list_recent_trash_actions(
     conn: &Connection,
     limit: u32,
@@ -134,8 +184,8 @@ pub fn list_recent_trash_actions(
     let mut stmt = conn.prepare(
         "SELECT id, ts, op, path_from, path_to, metadata, reversible, undo_ref
          FROM actions_log
-         WHERE op = 'trash'
-         ORDER BY ts DESC
+         WHERE op = 'trash' AND reversible = 1
+         ORDER BY ts DESC, id DESC
          LIMIT ?1",
     )?;
     let rows = stmt.query_map(rusqlite::params![limit], |r| {
@@ -454,6 +504,78 @@ mod tests {
             )
             .unwrap();
         assert_eq!(removed_at, None);
+    }
+
+    #[test]
+    fn a_folder_that_still_has_contents_on_disk_is_never_trashed() {
+        // The index never sees hidden files or skipped folders, so a folder
+        // it thinks is empty can still hold real data (a real case: a folder
+        // whose only children were `.aws` and `.azure`).
+        let conn = make_conn();
+        crate::safety::seed_defaults(&conn, 0).unwrap();
+        let platform = FakePlatform::default();
+        // Not the OS temp dir: on macOS that is /var/folders/..., which
+        // really lives under the protected /private, so the guardrail
+        // (correctly) refuses it before the emptiness check is reached. The
+        // crate's own directory is ordinary user space on every CI runner.
+        let dir = tempfile::Builder::new()
+            .prefix("trash-emptiness-test")
+            .tempdir_in(env!("CARGO_MANIFEST_DIR"))
+            .unwrap();
+        let looks_empty = dir.path().join("only-hidden");
+        std::fs::create_dir(&looks_empty).unwrap();
+        std::fs::write(looks_empty.join(".secret"), b"x").unwrap();
+        let truly_empty = dir.path().join("empty");
+        std::fs::create_dir(&truly_empty).unwrap();
+
+        let outcomes = trash_paths(
+            &conn,
+            &platform,
+            &[
+                looks_empty.to_string_lossy().into_owned(),
+                truly_empty.to_string_lossy().into_owned(),
+            ],
+            100,
+        )
+        .unwrap();
+
+        assert!(
+            !outcomes[0].ok,
+            "a folder with hidden contents must be left alone"
+        );
+        assert!(outcomes[0].reason.as_deref().unwrap().contains("not empty"));
+        assert!(
+            outcomes[1].ok,
+            "a genuinely empty folder is still trashable"
+        );
+        let trashed = platform.trashed.lock().unwrap().clone();
+        assert_eq!(trashed.len(), 1);
+        assert!(trashed[0].ends_with("empty"));
+    }
+
+    #[test]
+    fn a_restored_item_cannot_be_restored_twice_and_leaves_the_recent_list() {
+        let conn = make_conn();
+        seed_file(&conn, "C:\\Users\\me\\Desktop\\dup.txt");
+        crate::safety::seed_defaults(&conn, 0).unwrap();
+        let platform = FakePlatform::default();
+        let outcomes = trash_paths(
+            &conn,
+            &platform,
+            &["C:\\Users\\me\\Desktop\\dup.txt".to_string()],
+            100,
+        )
+        .unwrap();
+        let action_id = outcomes[0].action_id.unwrap();
+        assert_eq!(list_recent_trash_actions(&conn, 10).unwrap().len(), 1);
+
+        assert!(restore_action(&conn, &platform, action_id, 200).unwrap().ok);
+        assert!(
+            list_recent_trash_actions(&conn, 10).unwrap().is_empty(),
+            "a restored item is no longer in the trash, so it must not be offered again"
+        );
+        let second = restore_action(&conn, &platform, action_id, 300).unwrap();
+        assert!(!second.ok, "restoring the same item twice must be refused");
     }
 
     #[test]

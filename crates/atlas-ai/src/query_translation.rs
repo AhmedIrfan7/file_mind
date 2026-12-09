@@ -51,6 +51,7 @@ const SYSTEM_PROMPT: &str = r#"You translate a person's plain-English file searc
 
 Grammar you may use, space-separated, in any combination:
 - type:<extension>  file extension without a dot, glued directly to "type:" with no space, e.g. type:pdf, type:jpg, type:zip, type:docx (never a category name like "Document", never left empty)
+- kind:<category>   a whole category of files, one of: image, video, audio, document, archive, installer, code
 - in:<substring>    restricts to files whose folder path contains this text, glued directly to "in:" with no space
 - size>N, size<N, size>=N, size<=N   glued together with no spaces anywhere in the token; N is a positive number plus a unit: b, kb, mb, gb, tb (e.g. size>10mb)
 - age>N, age<N, age>=N, age<=N       glued together with no spaces anywhere in the token; N is a positive number plus a unit: d, w, m, y (e.g. age<1y means modified within the last year); never negative
@@ -65,6 +66,18 @@ Examples:
 "screenshots from last week" -> type:png age<7d
 "tax documents" -> tax documents"#;
 
+/// Which translator produced a `TranslatedQuery`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TranslationSource {
+    /// The deterministic built-in rules (`query_rules`).
+    Rules,
+    /// The chat model, after validation and repair.
+    Model,
+    /// Neither produced anything usable; the input is searched as free text.
+    Fallback,
+}
+
 /// The result of trying to translate one natural-language request.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TranslatedQuery {
@@ -76,30 +89,54 @@ pub struct TranslatedQuery {
     /// Falling back to the raw input as free text means a broken or absent
     /// translator degrades search rather than blocking it.
     pub used_fallback: bool,
+    /// Which translator produced `query_text`, so the UI can say so.
+    pub source: TranslationSource,
 }
 
-/// Translate `natural_language` using `provider`, falling back to treating
-/// the input as free text if the provider is unavailable or its output does
-/// not parse under the real filter-DSL grammar.
+/// Translate `natural_language`: built-in rules first, then the chat model
+/// for anything the rules do not recognize, then free text.
+///
+/// Rules first because, measured against the small local models this runs
+/// on, the model was wrong or unusable on exactly the common requests the
+/// rules answer deterministically and instantly (see `query_rules` and ADR
+/// 0013). Every path still ends as a DSL string the real parser accepts.
 pub fn translate(provider: &dyn ChatProvider, natural_language: &str) -> TranslatedQuery {
+    if let Some(query_text) = crate::query_rules::translate_with_rules(natural_language) {
+        return TranslatedQuery {
+            query_text,
+            used_fallback: false,
+            source: TranslationSource::Rules,
+        };
+    }
+    translate_with_model(provider, natural_language)
+}
+
+/// Translate with the chat model only, falling back to treating the input
+/// as free text if the provider is unavailable or nothing usable survives
+/// validation and repair.
+pub fn translate_with_model(
+    provider: &dyn ChatProvider,
+    natural_language: &str,
+) -> TranslatedQuery {
     let fallback = || TranslatedQuery {
         query_text: natural_language.to_string(),
         used_fallback: true,
+        source: TranslationSource::Fallback,
     };
 
     let Ok(raw) = provider.complete(SYSTEM_PROMPT, natural_language) else {
         return fallback();
     };
-    let candidate = clean(&raw);
-    if candidate.is_empty() {
+    let cleaned = clean(&raw);
+    if cleaned.is_empty() {
         return fallback();
     }
+    let Some(candidate) = repair(&cleaned, natural_language) else {
+        return fallback();
+    };
     let Ok(parsed) = atlas_search::parser::parse(&candidate) else {
         return fallback();
     };
-    if parsed.filters.iter().any(is_filter_semantically_useless) {
-        return fallback();
-    }
     // A genuine translation is short: a handful of filter tokens plus at most
     // a few free-text words. A small local model that cannot translate a
     // request sometimes rambles instead, or echoes part of its own system
@@ -119,7 +156,143 @@ pub fn translate(provider: &dyn ChatProvider, natural_language: &str) -> Transla
     TranslatedQuery {
         query_text: candidate,
         used_fallback: false,
+        source: TranslationSource::Model,
     }
+}
+
+/// Keep the usable parts of a model's answer instead of rejecting all of it
+/// for one bad token.
+///
+/// Each token is checked on its own against the real parser. A token that
+/// fails to parse (`size>1y`), parses into a filter that can never match
+/// (`type:` left empty, `in:*folders*`, `in:"last` from a split phrase), or
+/// is a stray fragment of a broken quote is dropped; `type:<category>`
+/// (`type:video`, which models reach for constantly) becomes the `kind:`
+/// filter that actually means that. Observed: `llama3.2` answered "large pdf
+/// files from last year" with `type:pdf size>1y in:"last year"`; before,
+/// the invalid `size>1y` threw the whole answer away.
+///
+/// Free-text words must come from the user's own request: the model may
+/// choose *filters* (that is its job), but a search word the user never
+/// typed narrows results to names containing it, and in practice those
+/// words are leaked prompt text (`any other words "from last week"`,
+/// observed from `llama3.2:1b`) or invented guesses.
+///
+/// Returns `None` when nothing usable is left, or when the model's answer
+/// had to be cut down and no filter survived (a lone leftover word is not a
+/// translation, just noise; the caller falls back to the user's own words).
+fn repair(candidate: &str, request: &str) -> Option<String> {
+    let request_words: Vec<String> = request
+        .to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(str::to_string)
+        .collect();
+    let mut kept: Vec<String> = Vec::new();
+    let mut dropped_any = false;
+    for token in split_respecting_quotes(candidate) {
+        let token = unquote_folder(&remap_category_type(&token));
+        let usable = match atlas_search::parser::parse(&token) {
+            Ok(q) if q.filters.is_empty() => {
+                !has_stray_quote(&token) && grounded_in(&request_words, &token)
+            }
+            Ok(q) => !q.filters.iter().any(is_filter_semantically_useless),
+            Err(_) => false,
+        };
+        if usable {
+            kept.push(token);
+        } else {
+            dropped_any = true;
+        }
+    }
+    if kept.is_empty() {
+        return None;
+    }
+    let repaired = kept.join(" ");
+    let has_filter = atlas_search::parser::parse(&repaired).is_ok_and(|q| !q.filters.is_empty());
+    if dropped_any && !has_filter {
+        return None;
+    }
+    Some(repaired)
+}
+
+/// Whitespace-separated tokens, except that a `"..."` phrase (including one
+/// glued to a prefix, `in:"my folder"`) stays one token.
+fn split_respecting_quotes(s: &str) -> Vec<String> {
+    let mut tokens = Vec::new();
+    let mut current = String::new();
+    let mut in_quotes = false;
+    for c in s.chars() {
+        match c {
+            '"' => {
+                in_quotes = !in_quotes;
+                current.push(c);
+            }
+            c if c.is_whitespace() && !in_quotes => {
+                if !current.is_empty() {
+                    tokens.push(std::mem::take(&mut current));
+                }
+            }
+            _ => current.push(c),
+        }
+    }
+    if !current.is_empty() {
+        tokens.push(current);
+    }
+    tokens
+}
+
+/// Whether every word of a free-text token appears in the request,
+/// tolerating simple inflection ("invoice" for "invoices" and vice versa).
+fn grounded_in(request_words: &[String], token: &str) -> bool {
+    token
+        .to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .all(|word| {
+            request_words.iter().any(|r| {
+                r == word
+                    || (word.len() >= 3
+                        && r.len() >= 3
+                        && (r.starts_with(word) || word.starts_with(r.as_str())))
+            })
+        })
+}
+
+/// `in:"holiday"` -> `in:holiday`. A multi-word value (`in:"last year"`) is
+/// left as is, and rejected later: in practice it is a time or description
+/// phrase the model glued to `in:`, not a folder name, and turning it into a
+/// phrase search would only hide every result.
+fn unquote_folder(token: &str) -> String {
+    match token
+        .strip_prefix("in:\"")
+        .and_then(|v| v.strip_suffix('"'))
+    {
+        Some(value) if !value.is_empty() && !value.contains(char::is_whitespace) => {
+            format!("in:{value}")
+        }
+        _ => token.to_string(),
+    }
+}
+
+/// A token containing a quote that is not one complete `"phrase"`.
+fn has_stray_quote(token: &str) -> bool {
+    token.contains('"')
+        && !(token.len() >= 2
+            && token.starts_with('"')
+            && token.ends_with('"')
+            && token.matches('"').count() == 2)
+}
+
+/// `type:video` -> `kind:video`; anything else unchanged. "folder"/"file"
+/// stay as they are (and are then rejected): there is no meaningful folder
+/// or "file" category filter for a size or type request.
+fn remap_category_type(token: &str) -> String {
+    token
+        .strip_prefix("type:")
+        .and_then(atlas_search::parser::normalize_kind)
+        .filter(|kind| kind != "folder" && kind != "other")
+        .map_or_else(|| token.to_string(), |kind| format!("kind:{kind}"))
 }
 
 const MAX_FREE_TEXT_WORDS: usize = 10;
@@ -145,8 +318,10 @@ fn is_filter_semantically_useless(filter: &Filter) -> bool {
         Filter::Extension(ext) => {
             ext.is_empty() || CATEGORY_NAMES_NOT_EXTENSIONS.contains(&ext.as_str())
         }
-        Filter::InFolder(sub) => sub.is_empty() || sub.contains(['*', '?']),
-        Filter::Size { .. } | Filter::Age { .. } => false,
+        // A `"` inside a folder filter is a fragment of a phrase the model
+        // glued to `in:` (`in:"last year"` tokenizes as `in:"last`).
+        Filter::InFolder(sub) => sub.is_empty() || sub.contains(['*', '?', '"']),
+        Filter::Kind(_) | Filter::Size { .. } | Filter::Age { .. } => false,
     }
 }
 
@@ -260,7 +435,7 @@ mod tests {
         let provider = FakeChat {
             response: Ok("type:pdf size>10mb".to_string()),
         };
-        let result = translate(&provider, "big pdfs");
+        let result = translate_with_model(&provider, "big pdfs");
         assert_eq!(result.query_text, "type:pdf size>10mb");
         assert!(!result.used_fallback);
     }
@@ -270,7 +445,7 @@ mod tests {
         let provider = FakeChat {
             response: Ok("`\"type:pdf\"`".to_string()),
         };
-        let result = translate(&provider, "pdfs");
+        let result = translate_with_model(&provider, "pdfs");
         assert_eq!(result.query_text, "type:pdf");
         assert!(!result.used_fallback);
     }
@@ -280,7 +455,7 @@ mod tests {
         let provider = FakeChat {
             response: Ok("size>10xyz".to_string()),
         };
-        let result = translate(&provider, "big files");
+        let result = translate_with_model(&provider, "big files");
         assert_eq!(result.query_text, "big files");
         assert!(result.used_fallback);
     }
@@ -290,7 +465,7 @@ mod tests {
         let provider = FakeChat {
             response: Err(AiError::NoChatModel),
         };
-        let result = translate(&provider, "big files");
+        let result = translate_with_model(&provider, "big files");
         assert_eq!(result.query_text, "big files");
         assert!(result.used_fallback);
     }
@@ -308,48 +483,92 @@ mod tests {
                     .to_string(),
             ),
         };
-        let result = translate(&provider, "folders larger than 20 mb");
+        let result = translate_with_model(&provider, "folders larger than 20 mb");
         assert_eq!(result.query_text, "folders larger than 20 mb");
         assert!(result.used_fallback);
     }
 
     #[test]
-    fn hallucinated_category_name_is_rejected() {
+    fn category_name_used_as_a_type_is_remapped_to_kind() {
         // type:Document parses fine syntactically (the parser just lowercases
         // it), but would never match a real file: type: compares against
-        // extension, and no file has the literal extension "document". This
-        // reasoning-caught gap is exactly why translate() checks parsed
-        // filters against the category name list, not just parser success.
+        // extension, and no file has the literal extension "document".
+        // v1.0.0 rejected the whole answer for it; models reach for this
+        // constantly, so it now becomes the kind: filter it obviously meant.
         let provider = FakeChat {
             response: Ok("type:Document".to_string()),
         };
-        let result = translate(&provider, "documents");
-        assert_eq!(
-            result.query_text, "documents",
-            "should fall back to free text"
-        );
-        assert!(result.used_fallback);
+        let result = translate_with_model(&provider, "documents");
+        assert_eq!(result.query_text, "kind:document");
+        assert!(!result.used_fallback);
+        assert_eq!(result.source, TranslationSource::Model);
     }
 
     #[test]
-    fn leaked_prompt_instructions_fall_back_to_free_text() {
+    fn one_bad_token_no_longer_discards_the_whole_answer() {
+        // Exactly what llama3.2 (3B) answered for "large pdf files from last
+        // year": `size>1y` is not a valid size, and `in:"last year"` is a
+        // phrase glued to in:. The usable `type:pdf` is kept.
+        let provider = FakeChat {
+            response: Ok("type:pdf size>1y in:\"last year\"".to_string()),
+        };
+        let result = translate_with_model(&provider, "large pdf files from last year");
+        assert_eq!(result.query_text, "type:pdf");
+        assert!(!result.used_fallback);
+    }
+
+    #[test]
+    fn rules_answer_common_requests_without_asking_the_model() {
+        let provider = FakeChat {
+            response: Err(AiError::NoChatModel),
+        };
+        let result = translate(&provider, "videos bigger than 1gb");
+        assert_eq!(result.query_text, "kind:video size>1gb");
+        assert_eq!(result.source, TranslationSource::Rules);
+        assert!(!result.used_fallback);
+    }
+
+    #[test]
+    fn phrasing_the_rules_do_not_know_still_reaches_the_model() {
+        let provider = FakeChat {
+            response: Ok("invoice type:pdf".to_string()),
+        };
+        let result = translate(&provider, "that invoice thing");
+        assert_eq!(result.query_text, "invoice type:pdf");
+        assert_eq!(result.source, TranslationSource::Model);
+    }
+
+    #[test]
+    fn leaked_prompt_instructions_never_reach_the_query() {
         // Observed directly from a real local model (llama3.2:1b): asked to
         // translate "large folders more than 50 gbs", it produced valid
         // filters followed by a fragment of this module's own SYSTEM_PROMPT
         // ("...any other words are free text wrapped in double quotes:
-        // \"screenshots from last week\""), which is itself one of the
-        // prompt's own examples. This parses fine (anything not a recognized
-        // filter is deliberately accepted as free text), so only the
-        // free-text length cap catches it.
+        // \"screenshots from last week\""). This parses fine (anything not a
+        // recognized filter is deliberately accepted as free text). v1.0.0
+        // only caught it by a free-text length cap; free text is now kept
+        // only if the user actually typed those words, so the leak is
+        // stripped whatever its length.
         let provider = FakeChat {
             response: Ok(
                 "type:zip size>50gb any other words are free text wrapped in double quotes here"
                     .to_string(),
             ),
         };
-        let result = translate(&provider, "large folders more than 50 gbs");
-        assert_eq!(result.query_text, "large folders more than 50 gbs");
-        assert!(result.used_fallback);
+        let result = translate_with_model(&provider, "large folders more than 50 gbs");
+        assert_eq!(result.query_text, "type:zip size>50gb");
+        for leaked in ["free text", "wrapped", "double quotes"] {
+            assert!(!result.query_text.contains(leaked));
+        }
+    }
+
+    #[test]
+    fn invented_search_words_are_dropped_but_the_users_own_words_kept() {
+        let provider = FakeChat {
+            response: Ok("type:pdf in:\"invoice\" any other words \"from last week\"".to_string()),
+        };
+        let result = translate_with_model(&provider, "the invoice from amazon");
+        assert_eq!(result.query_text, "type:pdf in:invoice");
     }
 
     #[test]
@@ -359,7 +578,7 @@ mod tests {
                 "type:pdf\nHope that helps! Let me know if you want more filters.".to_string(),
             ),
         };
-        let result = translate(&provider, "pdfs");
+        let result = translate_with_model(&provider, "pdfs");
         assert_eq!(result.query_text, "type:pdf");
         assert!(!result.used_fallback);
     }
@@ -372,7 +591,7 @@ mod tests {
         let provider = FakeChat {
             response: Ok("type: zip".to_string()),
         };
-        let result = translate(&provider, "zip files");
+        let result = translate_with_model(&provider, "zip files");
         assert_eq!(result.query_text, "zip files");
         assert!(result.used_fallback);
     }
@@ -382,7 +601,7 @@ mod tests {
         let provider = FakeChat {
             response: Ok("type:pdf".to_string()),
         };
-        let result = translate(&provider, "pdfs");
+        let result = translate_with_model(&provider, "pdfs");
         assert_eq!(result.query_text, "type:pdf");
         assert!(!result.used_fallback);
     }
@@ -398,7 +617,7 @@ mod tests {
         let provider = FakeChat {
             response: Ok("type:zip, size>10mb".to_string()),
         };
-        let result = translate(&provider, "large zip files");
+        let result = translate_with_model(&provider, "large zip files");
         assert_eq!(result.query_text, "type:zip size>10mb");
         assert!(!result.used_fallback);
     }
@@ -408,23 +627,24 @@ mod tests {
         let provider = FakeChat {
             response: Ok("\"Smith, John\" type:pdf".to_string()),
         };
-        let result = translate(&provider, "pdfs named Smith, John");
+        let result = translate_with_model(&provider, "pdfs named Smith, John");
         assert_eq!(result.query_text, "\"Smith, John\" type:pdf");
         assert!(!result.used_fallback);
     }
 
     #[test]
-    fn glob_wildcard_in_folder_filter_is_rejected() {
+    fn glob_wildcard_folder_filter_is_dropped_and_the_rest_kept() {
         // Observed directly from llama3.2:1b: "in:*folders*", presumably
         // mimicking shell glob syntax. This grammar's in: is a plain
         // substring match, and `*`/`?` are reserved characters no real
-        // Windows path can ever contain, so this can never match anything.
+        // Windows path can ever contain, so that token can never match
+        // anything; the valid size filter next to it still can.
         let provider = FakeChat {
             response: Ok("size>=50mb in:*folders*".to_string()),
         };
-        let result = translate(&provider, "large folders where size > 50 mb");
-        assert_eq!(result.query_text, "large folders where size > 50 mb");
-        assert!(result.used_fallback);
+        let result = translate_with_model(&provider, "large folders where size > 50 mb");
+        assert_eq!(result.query_text, "size>=50mb");
+        assert!(!result.used_fallback);
     }
 
     // Talks to a REAL local Ollama instance running a real chat model, so
@@ -437,7 +657,7 @@ mod tests {
     fn real_local_model_translates_a_size_and_type_request() {
         let provider =
             crate::ollama::OllamaProvider::local_default(Some("llama3.2:1b".to_string()));
-        let result = translate(&provider, "large pdf files bigger than 10 megabytes");
+        let result = translate_with_model(&provider, "large pdf files bigger than 10 megabytes");
         assert!(
             !result.used_fallback,
             "expected the real model's output to parse as a valid filter query, got free text: {}",
@@ -489,7 +709,7 @@ mod tests {
     fn real_local_model_never_leaks_prompt_text_for_an_unsupported_query() {
         let provider =
             crate::ollama::OllamaProvider::local_default(Some("llama3.2:1b".to_string()));
-        let result = translate(&provider, "large folders more than 50 gbs");
+        let result = translate_with_model(&provider, "large folders more than 50 gbs");
         println!(
             "used_fallback={} query_text={:?}",
             result.used_fallback, result.query_text
@@ -525,7 +745,7 @@ mod tests {
     fn real_local_model_does_not_invent_a_type_filter_for_folders() {
         let provider =
             crate::ollama::OllamaProvider::local_default(Some("llama3.2:1b".to_string()));
-        let result = translate(&provider, "large folders where size > 50 mb");
+        let result = translate_with_model(&provider, "large folders where size > 50 mb");
         println!(
             "used_fallback={} query_text={:?}",
             result.used_fallback, result.query_text
@@ -551,9 +771,9 @@ mod tests {
         let provider =
             crate::ollama::OllamaProvider::local_default(Some("llama3.2:1b".to_string()));
         let query = "folders larger than 20 mb";
-        let first = translate(&provider, query);
+        let first = translate_with_model(&provider, query);
         for attempt in 2..=5 {
-            let repeat = translate(&provider, query);
+            let repeat = translate_with_model(&provider, query);
             assert_eq!(
                 repeat, first,
                 "attempt {attempt} produced a different result than the first call for the exact same query"

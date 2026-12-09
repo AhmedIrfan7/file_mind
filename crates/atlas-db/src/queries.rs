@@ -27,6 +27,21 @@ pub fn upsert_file(tx: &Transaction<'_>, row: &FileRow) -> rusqlite::Result<i64>
             ?15, ?16, ?17, NULL
         )
         ON CONFLICT(path) DO UPDATE SET
+            -- A stored content hash only describes the bytes that were
+            -- hashed. If size or modification time changed since, the file
+            -- was edited, so the old hash is dropped (and re-computed by the
+            -- next hash pass). Keeping it would let Duplicates keep calling
+            -- an edited file identical to its former twin and offer to
+            -- delete one of two now-different files. SET expressions read
+            -- the row's pre-update values, so this compares old vs new.
+            hash_blake3 = CASE
+                WHEN files.size_bytes = excluded.size_bytes
+                     AND files.modified_at IS excluded.modified_at
+                THEN files.hash_blake3 ELSE NULL END,
+            hash_size   = CASE
+                WHEN files.size_bytes = excluded.size_bytes
+                     AND files.modified_at IS excluded.modified_at
+                THEN files.hash_size ELSE NULL END,
             parent      = excluded.parent,
             name        = excluded.name,
             extension   = excluded.extension,
@@ -274,6 +289,38 @@ mod tests {
         let got = get_file_by_path(&conn, "C:\\a\\note.txt").unwrap().unwrap();
         assert_eq!(got.size_bytes, 20);
         assert_eq!(got.last_seen, 200);
+    }
+
+    #[test]
+    fn rescanning_an_edited_file_drops_its_stale_content_hash() {
+        let mut conn = make_conn();
+        let tx = conn.transaction().unwrap();
+        upsert_volume(&tx, &sample_volume()).unwrap();
+        upsert_file(&tx, &sample_file("C:\\a\\same.txt", 10, 100)).unwrap();
+        upsert_file(&tx, &sample_file("C:\\a\\edited.txt", 10, 100)).unwrap();
+        tx.execute("UPDATE files SET hash_blake3 = 'h', hash_size = 10", [])
+            .unwrap();
+        // Rescan: same.txt unchanged; edited.txt has a new mtime (and size).
+        upsert_file(&tx, &sample_file("C:\\a\\same.txt", 10, 100)).unwrap();
+        let mut edited = sample_file("C:\\a\\edited.txt", 12, 100);
+        edited.modified_at = Some(150);
+        upsert_file(&tx, &edited).unwrap();
+        tx.commit().unwrap();
+
+        let same = get_file_by_path(&conn, "C:\\a\\same.txt").unwrap().unwrap();
+        let changed = get_file_by_path(&conn, "C:\\a\\edited.txt")
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            same.hash_blake3.as_deref(),
+            Some("h"),
+            "unchanged file keeps its hash"
+        );
+        assert_eq!(
+            changed.hash_blake3, None,
+            "an edited file's old hash must not survive"
+        );
+        assert_eq!(changed.hash_size, None);
     }
 
     #[test]

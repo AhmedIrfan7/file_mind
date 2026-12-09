@@ -4,18 +4,18 @@
 //! there is no separate execute path for recommendations.
 
 use atlas_recommender::{get_recommendations, Recommendation};
-use tauri::State;
+use tauri::AppHandle;
 use time::OffsetDateTime;
 
-use crate::state::AppState;
+use crate::state::run_blocking;
 
 /// Every current cleanup recommendation: empty folders, forgotten
 /// installers, old archives, and screenshot pileups.
 #[tauri::command]
-pub fn get_cleanup_recommendations(
-    state: State<'_, AppState>,
-) -> Result<Vec<Recommendation>, String> {
-    let now = OffsetDateTime::now_utc().unix_timestamp();
-    let conn = state.db.lock();
-    get_recommendations(&conn, now).map_err(|e| e.to_string())
+pub async fn get_cleanup_recommendations(app: AppHandle) -> Result<Vec<Recommendation>, String> {
+    run_blocking(app, |state| {
+        let now = OffsetDateTime::now_utc().unix_timestamp();
+        get_recommendations(&state.db.lock(), now).map_err(|e| e.to_string())
+    })
+    .await
 }

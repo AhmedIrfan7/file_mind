@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use atlas_db::{apply_migrations, open};
 use parking_lot::Mutex;
+use tauri::{AppHandle, Manager};
 
 pub struct AppState {
     pub db: Mutex<rusqlite::Connection>,
@@ -41,4 +42,34 @@ impl AppState {
 
 fn now_unix() -> i64 {
     time::OffsetDateTime::now_utc().unix_timestamp()
+}
+
+/// Run `job` on Tauri's blocking thread pool instead of the main thread.
+///
+/// A plain (non-`async`) `#[tauri::command]` runs on the main thread, the
+/// same thread that pumps the window's message loop. Any command that waits
+/// there (on the shared database mutex while a background job holds it, on
+/// disk I/O while trashing, or on a multi-second HTTP call to Ollama)
+/// freezes the whole window: it cannot be moved or repainted, and every
+/// other command queues behind it. Measured on the real app before this:
+/// a trivial `is_scanning` call took 8.8 s while a 9 s natural-language
+/// translation was running. Every command that touches the database, the
+/// network or the filesystem goes through here, as an `async` command that
+/// awaits the blocking job.
+///
+/// `spawn_blocking` rather than `#[tauri::command(async)]`: the AI layer uses
+/// `reqwest::blocking`, which panics when called from inside an async
+/// runtime's worker, and a blocking pool thread is exactly what it expects.
+pub async fn run_blocking<T, F>(app: AppHandle, job: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce(&AppState) -> Result<T, String> + Send + 'static,
+{
+    let result = tauri::async_runtime::spawn_blocking(move || job(app.state::<AppState>().inner()))
+        .await
+        .map_err(|e| format!("background task failed: {e}"))?;
+    if let Err(error) = &result {
+        tracing::warn!(%error, "command failed");
+    }
+    result
 }

@@ -15,7 +15,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use time::OffsetDateTime;
 
-use crate::state::AppState;
+use crate::state::{run_blocking, AppState};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct HashProgressEvent {
@@ -26,6 +26,10 @@ pub struct HashProgressEvent {
 /// Start hashing every live file whose size collides with another file.
 /// Returns immediately; progress arrives via `hash-progress` and
 /// `hash-finished` events, matching the `start_scan` pattern.
+///
+/// The worker only takes the shared database lock for the short read and
+/// per-file write steps, never while reading a file's bytes, so the rest of
+/// the app stays usable for the whole pass.
 #[tauri::command]
 pub fn hash_duplicates(app: AppHandle) -> Result<(), String> {
     let state = app.state::<AppState>();
@@ -40,10 +44,11 @@ pub fn hash_duplicates(app: AppHandle) -> Result<(), String> {
 
     std::thread::spawn(move || {
         let state = app_for_thread.state::<AppState>();
-        let conn = state.db.lock();
         let app_for_events = app_for_thread.clone();
-        let result =
-            hash_pending_duplicates(&conn, cancel.as_ref(), move |progress: HashProgress| {
+        let result = hash_pending_duplicates(
+            || state.db.lock(),
+            cancel.as_ref(),
+            move |progress: HashProgress| {
                 let _ = app_for_events.emit(
                     "hash-progress",
                     HashProgressEvent {
@@ -51,12 +56,15 @@ pub fn hash_duplicates(app: AppHandle) -> Result<(), String> {
                         files_total: progress.files_total,
                     },
                 );
-            });
-        drop(conn);
+            },
+        );
         running.store(false, Ordering::SeqCst);
-        let hash_stats = result.unwrap_or(HashStats {
-            files_hashed: 0,
-            errors: 0,
+        let hash_stats = result.unwrap_or_else(|err| {
+            tracing::error!(error = %err, "hash pass failed");
+            HashStats {
+                files_hashed: 0,
+                errors: 0,
+            }
         });
         let _ = app_for_thread.emit("hash-finished", hash_stats);
     });
@@ -72,47 +80,55 @@ pub fn cancel_hash(state: State<'_, AppState>) {
 
 /// The `limit` duplicate groups with the most wasted space.
 #[tauri::command]
-pub fn get_duplicate_groups(
+pub async fn get_duplicate_groups(
     limit: u32,
-    state: State<'_, AppState>,
+    app: AppHandle,
 ) -> Result<Vec<DuplicateGroup>, String> {
-    let conn = state.db.lock();
-    find_duplicate_groups(&conn, limit).map_err(|e| e.to_string())
+    run_blocking(app, move |state| {
+        find_duplicate_groups(&state.db.lock(), limit).map_err(|e| e.to_string())
+    })
+    .await
 }
 
 /// Send `paths` to the OS trash, guardrails permitting. The UI is expected
 /// to have already shown a preview and gotten explicit confirmation before
 /// calling this; this command performs the actual, no-more-questions-asked
-/// execution step of the safety pipeline.
+/// execution step of the safety pipeline. Returns one outcome per path; a
+/// path that was refused or failed is reported with `ok: false` and a
+/// reason, never silently dropped.
 #[tauri::command]
-pub fn trash_selected_paths(
+pub async fn trash_selected_paths(
     paths: Vec<String>,
-    state: State<'_, AppState>,
+    app: AppHandle,
 ) -> Result<Vec<TrashOutcome>, String> {
-    let now = OffsetDateTime::now_utc().unix_timestamp();
-    let platform = current();
-    let conn = state.db.lock();
-    trash_paths(&conn, &platform, &paths, now).map_err(|e| e.to_string())
+    run_blocking(app, move |state| {
+        let now = OffsetDateTime::now_utc().unix_timestamp();
+        let platform = current();
+        trash_paths(&state.db.lock(), &platform, &paths, now).map_err(|e| e.to_string())
+    })
+    .await
 }
 
 /// Restore a single previously trashed file by its `actions_log` id.
 #[tauri::command]
-pub fn restore_trash_action(
+pub async fn restore_trash_action(
     action_id: i64,
-    state: State<'_, AppState>,
+    app: AppHandle,
 ) -> Result<RestoreOutcome, String> {
-    let now = OffsetDateTime::now_utc().unix_timestamp();
-    let platform = current();
-    let conn = state.db.lock();
-    restore_action(&conn, &platform, action_id, now).map_err(|e| e.to_string())
+    run_blocking(app, move |state| {
+        let now = OffsetDateTime::now_utc().unix_timestamp();
+        let platform = current();
+        restore_action(&state.db.lock(), &platform, action_id, now).map_err(|e| e.to_string())
+    })
+    .await
 }
 
-/// The `limit` most recent trash actions, for a "recently deleted" panel.
+/// The `limit` most recent trash actions that can still be undone, for a
+/// "recently deleted" panel.
 #[tauri::command]
-pub fn list_recent_actions(
-    limit: u32,
-    state: State<'_, AppState>,
-) -> Result<Vec<ActionRow>, String> {
-    let conn = state.db.lock();
-    list_recent_trash_actions(&conn, limit).map_err(|e| e.to_string())
+pub async fn list_recent_actions(limit: u32, app: AppHandle) -> Result<Vec<ActionRow>, String> {
+    run_blocking(app, move |state| {
+        list_recent_trash_actions(&state.db.lock(), limit).map_err(|e| e.to_string())
+    })
+    .await
 }
