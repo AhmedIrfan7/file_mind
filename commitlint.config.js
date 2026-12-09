@@ -1,6 +1,6 @@
 /**
- * Commitlint config for File Atlas.
- * Enforces Conventional Commits with a File Atlas-specific type list.
+ * Commitlint config for File Mind.
+ * Enforces Conventional Commits with a File Mind-specific type list.
  * See docs/CONTRIBUTING.md for the type reference.
  */
 export default {

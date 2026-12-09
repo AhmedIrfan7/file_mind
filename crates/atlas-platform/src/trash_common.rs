@@ -201,7 +201,7 @@ fn listed_name_matches(listed: &str, real_name: &str) -> bool {
 /// Not supported on macOS: see module docs for why.
 ///
 /// The item is still safely in the real Trash and restorable by the user
-/// via Finder's own "Put Back"; this just means File Atlas's own restore
+/// via Finder's own "Put Back"; this just means File Mind's own restore
 /// button cannot do it for them yet on this platform.
 #[cfg(target_os = "macos")]
 pub const fn restore_from_trash(_handle: &TrashHandle) -> Result<PathBuf> {

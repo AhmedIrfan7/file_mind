@@ -1,15 +1,15 @@
-# Contributing to File Atlas
+# Contributing to File Mind
 
 Thank you for considering a contribution. This document explains how the project is organized, what kinds of contributions are useful, and how to get changes accepted.
 
 ## Project status
 
-File Atlas is early. The foundation and core engine are being built by a single maintainer. External Pull Requests are welcome for documentation, bug reports, tests, and small self-contained fixes. Larger changes should be discussed in an issue first, so that we can agree on shape before you invest time.
+File Mind is early. The foundation and core engine are being built by a single maintainer. External Pull Requests are welcome for documentation, bug reports, tests, and small self-contained fixes. Larger changes should be discussed in an issue first, so that we can agree on shape before you invest time.
 
 ## Ground rules
 
 1. **Be kind.** See [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
-2. **Assume a real user's data is on the line.** File Atlas touches files. Anything that could accidentally destroy user data is treated with maximum care. Every destructive path must go through the safety pipeline documented in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+2. **Assume a real user's data is on the line.** File Mind touches files. Anything that could accidentally destroy user data is treated with maximum care. Every destructive path must go through the safety pipeline documented in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 3. **Local-first.** No feature may send file content or paths to a remote service without an explicit opt-in and a clear user-facing explanation.
 4. **Cross-platform from day one.** Never introduce a Windows-only assumption into core code. Platform specifics go behind the `PlatformFs` trait.
 
@@ -25,8 +25,8 @@ You will need:
 Then:
 
 ```bash
-git clone https://github.com/AhmedIrfan7/file-atlas.git
-cd file-atlas
+git clone https://github.com/AhmedIrfan7/file_mind.git
+cd file_mind
 pnpm install
 cargo build --workspace
 pnpm --filter desktop dev
@@ -72,10 +72,10 @@ Do not include `Co-Authored-By` trailers or AI attribution. Every commit is auth
 Open an issue using the Bug Report template. Include:
 
 - OS and version
-- File Atlas version (or commit hash)
+- File Mind version (or commit hash)
 - Steps to reproduce
 - Expected vs actual behavior
-- Any relevant logs from `%APPDATA%/FileAtlas/logs/` (Windows) or the equivalent on other platforms
+- Any relevant logs from `%LOCALAPPDATA%\com.ahmedirfan.fileatlas\logs\` (Windows) or the equivalent on other platforms
 
 ## Reporting security issues
 

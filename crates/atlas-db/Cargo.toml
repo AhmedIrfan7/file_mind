@@ -8,7 +8,7 @@ license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 readme.workspace = true
-description = "SQLite index for File Atlas: schema, migrations, typed queries."
+description = "SQLite index for File Mind: schema, migrations, typed queries."
 
 [lints]
 workspace = true

@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to File Atlas will be documented in this file.
+All notable changes to File Mind (named File Atlas through v1.0.0) will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it reaches v1.0.0.
 
@@ -23,6 +23,11 @@ Hardening from an end-to-end verification of the running app on a fresh Windows 
 - Storage map folder sizes used a `LIKE` query that could not use the `path` index (a full table scan per child folder); now an index range seek, which also handles `/`-separated paths.
 - Search kept showing a stale error after the query became valid again; the AI settings "Save" reverted a just-changed chat model; "Add more folders" had no way back; the scanning screen briefly showed the previous scan's progress; a fast double-click on "Build search index" failed silently.
 - Release builds now write the structured JSON log file `docs/ARCHITECTURE.md` describes (they previously logged only to a console that release builds do not have), including panics with a backtrace.
+
+### Changed
+
+- **Renamed from File Atlas to File Mind**: product name, window title, installer and install folder, in-app text, CLI help, README and repository links (the GitHub repository is now `AhmedIrfan7/file_mind`). The app identifier `com.ahmedirfan.fileatlas` is deliberately unchanged, so existing installs keep their index, settings and undo history.
+- New File Mind app icon (replacing Tauri's default placeholder icon) and a redesigned landing page with one-click per-OS downloads.
 
 ### Added
 

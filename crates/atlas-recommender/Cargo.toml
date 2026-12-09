@@ -8,7 +8,7 @@ license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 readme.workspace = true
-description = "Rule engine producing explainable cleanup recommendations for File Atlas."
+description = "Rule engine producing explainable cleanup recommendations for File Mind."
 
 [lints]
 workspace = true

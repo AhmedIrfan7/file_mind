@@ -65,7 +65,7 @@ jobs:
         with:
           projectPath: apps/desktop
           tagName: ${{ github.ref_name }}
-          releaseName: "File Atlas ${{ github.ref_name }}"
+          releaseName: "File Mind ${{ github.ref_name }}"
           releaseBody: "See CHANGELOG.md and RELEASE_NOTES.md for what's in this release."
           releaseDraft: true
           prerelease: false

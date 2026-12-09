@@ -1,6 +1,6 @@
 //! atlas-cli
 //!
-//! Terminal harness for the File Atlas engine. Exists to prove out the core
+//! Terminal harness for the File Mind engine. Exists to prove out the core
 //! before the UI arrives, and to give power users a scripting surface.
 
 use std::path::PathBuf;
@@ -18,7 +18,7 @@ use time::OffsetDateTime;
 #[derive(Debug, Parser)]
 #[command(
     name = "atlas",
-    about = "File Atlas engine harness (scan, index, inspect).",
+    about = "File Mind engine harness (scan, index, inspect).",
     version
 )]
 struct Cli {

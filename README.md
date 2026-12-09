@@ -4,9 +4,11 @@
 
 **Status:** v1.0.0. Windows, macOS, and Linux.
 
-File Atlas is a local-first desktop application that indexes, understands, and helps you safely reshape everything stored on your machine. Think of it as the operating-system layer every organized person wishes already existed: a persistent memory of your files, a searchable map of your storage, and a trustworthy hand that helps you clean up without ever losing something you needed.
+File Mind is a local-first desktop application that indexes, understands, and helps you safely reshape everything stored on your machine. Think of it as the operating-system layer every organized person wishes already existed: a persistent memory of your files, a searchable map of your storage, and a trustworthy hand that helps you clean up without ever losing something you needed.
 
-[Download the latest release](https://github.com/AhmedIrfan7/file-atlas/releases/latest) &middot; [Release notes](RELEASE_NOTES.md) &middot; [Changelog](CHANGELOG.md)
+[Download for Windows, macOS or Linux](https://ahmedirfan7.github.io/file_mind/#download) &middot; [All releases](https://github.com/AhmedIrfan7/file_mind/releases/latest) &middot; [Release notes](RELEASE_NOTES.md) &middot; [Changelog](CHANGELOG.md)
+
+File Mind was called File Atlas through v1.0.0. Existing installs keep their data: the app's internal identifier (`com.ahmedirfan.fileatlas`) is unchanged.
 
 ## Why
 
@@ -16,7 +18,7 @@ Existing tools fall into three weak buckets:
 2. **Duplicate finders** run once and forget.
 3. **Cleaners** are aggressive, unsafe, and full of dark patterns.
 
-None of them build a durable, transparent understanding of what you own. File Atlas does.
+None of them build a durable, transparent understanding of what you own. File Mind does.
 
 ## Features
 
@@ -61,7 +63,7 @@ Rust core + React/TypeScript frontend, packaged with [Tauri](https://tauri.app).
 ## Known limitations
 
 - Installers are not yet signed with a paid OS-level publisher certificate, so Windows and macOS may show an unknown-publisher warning on first install. The updater's own cryptographic signature is unaffected by this and still verifies every update independently. See [ADR 0012](docs/DECISIONS/0012-v1-release-pipeline.md).
-- Restoring a trashed item through File Atlas's own UI is not available on macOS yet (Finder's own "Put Back" still works). See [ADR 0010](docs/DECISIONS/0010-macos-linux-platform-support.md).
+- Restoring a trashed item through File Mind's own UI is not available on macOS yet (Finder's own "Put Back" still works). See [ADR 0010](docs/DECISIONS/0010-macos-linux-platform-support.md).
 
 ## Contributing
 

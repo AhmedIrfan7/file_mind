@@ -77,7 +77,7 @@ pub fn run() {
             if let Ok(log_dir) = app.path().app_log_dir() {
                 init_logging(&log_dir);
             }
-            tracing::info!(version = env!("CARGO_PKG_VERSION"), "File Atlas starting");
+            tracing::info!(version = env!("CARGO_PKG_VERSION"), "File Mind starting");
             let data_dir = app
                 .path()
                 .app_data_dir()

@@ -4,7 +4,7 @@
 
 ## Goals
 
-File Atlas is a local-first desktop application that indexes, understands, and helps reshape a user's filesystem. The architecture is optimized for four things, in order:
+File Mind is a local-first desktop application that indexes, understands, and helps reshape a user's filesystem. The architecture is optimized for four things, in order:
 
 1. **Safety.** No accidental data loss, ever. Reversible operations by default.
 2. **Performance.** Millions of files, terabytes of storage, on modest hardware.

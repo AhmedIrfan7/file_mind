@@ -1,6 +1,6 @@
 //! atlas-core
 //!
-//! The heart of File Atlas. This crate owns the domain model and orchestrates
+//! The heart of File Mind. This crate owns the domain model and orchestrates
 //! filesystem traversal, indexing, hashing, classification, action execution,
 //! safety guardrails, and undo. Every destructive operation performed by the
 //! application ultimately routes through this crate.

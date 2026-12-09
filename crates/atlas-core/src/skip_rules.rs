@@ -5,7 +5,7 @@
 //! or dangerous to touch (OS system paths). Users can opt in to hidden files
 //! and can add custom directory names to skip.
 //!
-//! The intent is that a fresh install of File Atlas does a fast, safe walk of
+//! The intent is that a fresh install of File Mind does a fast, safe walk of
 //! a user's data directories out of the box. Deep or exotic locations require
 //! an explicit opt-in.
 

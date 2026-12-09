@@ -96,7 +96,7 @@ export default function HomeView() {
       <div className="flex items-start justify-between mb-10">
         <div>
           <p className="text-xs uppercase tracking-widest text-[color:var(--color-atlas-muted)] mb-2">
-            File Atlas
+            File Mind
           </p>
           <h1 className="text-3xl font-semibold mb-1">
             {formatBytes(summary.total_bytes)} across {summary.live_file_count.toLocaleString()}{" "}

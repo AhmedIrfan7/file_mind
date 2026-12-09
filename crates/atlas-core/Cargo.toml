@@ -8,7 +8,7 @@ license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 readme.workspace = true
-description = "Core engine for File Atlas: scanning, indexing, hashing, classification, actions, safety, undo."
+description = "Core engine for File Mind: scanning, indexing, hashing, classification, actions, safety, undo."
 
 [lints]
 workspace = true

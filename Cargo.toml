@@ -17,8 +17,8 @@ edition = "2021"
 rust-version = "1.82"
 authors = ["Ahmed Irfan <ahmedirfancodes@gmail.com>"]
 license = "MIT"
-repository = "https://github.com/AhmedIrfan7/file-atlas"
-homepage = "https://github.com/AhmedIrfan7/file-atlas"
+repository = "https://github.com/AhmedIrfan7/file_mind"
+homepage = "https://github.com/AhmedIrfan7/file_mind"
 readme = "README.md"
 
 [workspace.lints.rust]

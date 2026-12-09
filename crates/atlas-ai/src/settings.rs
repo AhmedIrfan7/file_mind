@@ -6,7 +6,7 @@
 //! for, versus a schema migration every time a new setting is added.
 //!
 //! Cloud settings, including the API key, are stored in the same local
-//! SQLite database as everything else in File Atlas: this is a single-user,
+//! SQLite database as everything else in File Mind: this is a single-user,
 //! local-first desktop app with no existing encryption-at-rest anywhere in
 //! the index, so a plaintext key here is consistent with that trust model,
 //! not a new category of risk. OS keychain integration is a real feature of

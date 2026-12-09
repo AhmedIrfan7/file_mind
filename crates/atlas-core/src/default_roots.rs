@@ -1,6 +1,6 @@
 //! Suggested scan roots for first-run onboarding.
 //!
-//! File Atlas never scans the whole drive on first run. Instead it proposes
+//! File Mind never scans the whole drive on first run. Instead it proposes
 //! the handful of folders where clutter actually accumulates: Desktop,
 //! Downloads, Documents, Pictures, Videos, Music. The user can accept some,
 //! all, or none, and can add custom roots from the onboarding wizard.

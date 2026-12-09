@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "File Atlas",
+  "productName": "File Mind",
   "version": "1.0.0",
   "identifier": "com.ahmedirfan.fileatlas",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "File Atlas",
+        "title": "File Mind",
         "width": 1200,
         "height": 820,
         "minWidth": 900,
@@ -39,9 +39,7 @@
   "plugins": {
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDk5QzJFQjY5NEVEMjUxRDMKUldUVFVkSk9hZXZDbWF0TUhNdUFnZE16V1BNclV4c1N0WCtLc1BCbzA0UkdxQm5KVlNTeWJkdTIK",
-      "endpoints": [
-        "https://github.com/AhmedIrfan7/file-atlas/releases/latest/download/latest.json"
-      ]
+      "endpoints": ["https://github.com/AhmedIrfan7/file_mind/releases/latest/download/latest.json"]
     }
   }
 }

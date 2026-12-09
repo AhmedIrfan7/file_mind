@@ -1,10 +1,10 @@
 # Security Policy
 
-File Atlas touches user files and, in future versions, will support optional integrations with local AI models and cloud services. Because a bug in this class of software can cost real people real data, we take security seriously.
+File Mind touches user files and, in future versions, will support optional integrations with local AI models and cloud services. Because a bug in this class of software can cost real people real data, we take security seriously.
 
 ## Supported versions
 
-Until File Atlas ships v1.0, only the latest commit on `main` is supported. From v1.0 onward we will support the current minor release and the one prior.
+Until File Mind ships v1.0, only the latest commit on `main` is supported. From v1.0 onward we will support the current minor release and the one prior.
 
 | Version | Supported |
 | ------- | --------- |
@@ -15,7 +15,7 @@ Until File Atlas ships v1.0, only the latest commit on `main` is supported. From
 
 **Please do not open a public GitHub issue for security vulnerabilities.**
 
-Instead, report privately to `ahmedirfancodes@gmail.com` with the subject line `[SECURITY] File Atlas: <short description>`. Include:
+Instead, report privately to `ahmedirfancodes@gmail.com` with the subject line `[SECURITY] File Mind: <short description>`. Include:
 
 - A description of the issue and its impact
 - Steps to reproduce

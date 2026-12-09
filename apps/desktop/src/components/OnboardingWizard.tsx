@@ -82,9 +82,9 @@ export default function OnboardingWizard() {
     <main className="min-h-screen flex items-center justify-center px-6">
       <div className="max-w-lg w-full">
         <p className="text-xs uppercase tracking-widest text-[color:var(--color-atlas-muted)] mb-2">
-          File Atlas
+          File Mind
         </p>
-        <h1 className="text-3xl font-semibold mb-2">What should Atlas look at first?</h1>
+        <h1 className="text-3xl font-semibold mb-2">What should File Mind look at first?</h1>
         <p className="text-[color:var(--color-atlas-muted)] mb-6">
           Pick the folders you want mapped. You can add more later.
         </p>

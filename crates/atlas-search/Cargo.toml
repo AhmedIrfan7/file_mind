@@ -8,7 +8,7 @@ license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 readme.workspace = true
-description = "Full-text and structured search for the File Atlas index."
+description = "Full-text and structured search for the File Mind index."
 
 [lints]
 workspace = true

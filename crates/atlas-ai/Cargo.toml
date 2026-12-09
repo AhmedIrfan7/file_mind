@@ -8,7 +8,7 @@ license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 readme.workspace = true
-description = "Optional local-first AI layer for File Atlas: embeddings, semantic search, and natural-language query translation via Ollama, with an opt-in cloud fallback."
+description = "Optional local-first AI layer for File Mind: embeddings, semantic search, and natural-language query translation via Ollama, with an opt-in cloud fallback."
 
 [lints]
 workspace = true

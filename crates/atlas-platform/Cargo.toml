@@ -8,7 +8,7 @@ license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 readme.workspace = true
-description = "Platform trait and per-OS implementations for File Atlas (Windows, macOS, Linux)."
+description = "Platform trait and per-OS implementations for File Mind (Windows, macOS, Linux)."
 
 [lints]
 workspace = true

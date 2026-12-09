@@ -6,7 +6,7 @@ rust-version.workspace = true
 authors.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "File Atlas engine harness. Scans, indexes, and reports from the terminal."
+description = "File Mind engine harness. Scans, indexes, and reports from the terminal."
 
 [lints]
 workspace = true

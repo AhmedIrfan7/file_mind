@@ -100,7 +100,7 @@ pub fn trash_paths(
 /// Why a folder must not be trashed, if it is a folder that still has
 /// anything in it on disk right now.
 ///
-/// File Atlas only ever trashes individual files and folders its index
+/// File Mind only ever trashes individual files and folders its index
 /// believes are empty (the cleanup "empty folders" rule). But the index
 /// deliberately never sees hidden files or skipped directories (`.git`,
 /// `node_modules`, ... see `SkipRules`), so "no indexed children" is not the
@@ -117,7 +117,7 @@ fn non_empty_folder_reason(path: &std::path::Path) -> Option<String> {
     }
     match std::fs::read_dir(path) {
         Ok(mut entries) => entries.next().map(|_| {
-            "folder is not empty on disk: it holds files File Atlas does not index (hidden files \
+            "folder is not empty on disk: it holds files File Mind does not index (hidden files \
              or skipped folders such as .git or node_modules), so it was left alone"
                 .to_string()
         }),

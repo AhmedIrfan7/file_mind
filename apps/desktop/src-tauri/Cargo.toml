@@ -6,7 +6,7 @@ rust-version.workspace = true
 authors.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "File Atlas desktop shell (Tauri v2)"
+description = "File Mind desktop shell (Tauri v2)"
 
 [lints]
 workspace = true

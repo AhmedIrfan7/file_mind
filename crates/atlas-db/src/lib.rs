@@ -1,6 +1,6 @@
 //! atlas-db
 //!
-//! Owns the SQLite index that backs everything File Atlas remembers about a
+//! Owns the SQLite index that backs everything File Mind remembers about a
 //! user's filesystem. Manages schema, migrations, connection lifecycle, and
 //! typed queries. No business logic lives here. Consumers speak in terms of
 //! `FileRow`, `VolumeRow`, `ActionRow`, and similar domain types.

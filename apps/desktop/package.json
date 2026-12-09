@@ -2,7 +2,7 @@
   "name": "atlas-desktop",
   "private": true,
   "version": "1.0.0",
-  "description": "File Atlas desktop application",
+  "description": "File Mind desktop application",
   "type": "module",
   "scripts": {
     "dev": "vite",

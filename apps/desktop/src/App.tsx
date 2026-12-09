@@ -114,7 +114,7 @@ export default function App() {
       )}
       {screen === "loading" && (
         <main className="min-h-screen flex items-center justify-center">
-          <p className="text-sm text-[color:var(--color-atlas-muted)]">Starting File Atlas...</p>
+          <p className="text-sm text-[color:var(--color-atlas-muted)]">Starting File Mind...</p>
         </main>
       )}
       {screen === "onboarding" && <OnboardingWizard />}

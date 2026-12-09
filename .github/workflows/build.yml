@@ -82,7 +82,7 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: file-atlas-${{ matrix.os }}
+          name: file-mind-${{ matrix.os }}
           path: |
             target/release/bundle/**/*
             target/universal-apple-darwin/release/bundle/**/*

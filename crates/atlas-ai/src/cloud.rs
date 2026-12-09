@@ -1,6 +1,6 @@
 //! Opt-in cloud AI: an OpenAI-compatible chat completions client.
 //!
-//! This is the one place in File Atlas that can send data off-device, and it
+//! This is the one place in File Mind that can send data off-device, and it
 //! only ever sends the exact text a caller passes to `complete` (the user's
 //! own typed query, never file names, paths, or file contents). Constructing
 //! a `CloudProvider` does not itself send anything; the desktop layer only

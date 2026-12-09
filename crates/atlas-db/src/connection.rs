@@ -1,4 +1,4 @@
-//! SQLite connection setup for the File Atlas index.
+//! SQLite connection setup for the File Mind index.
 //!
 //! The index is single-writer / many-reader. Callers get a `Connection`
 //! configured with WAL journaling and sensible pragmas. Concurrent readers
