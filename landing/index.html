@@ -3,196 +3,351 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>File Atlas — The living map of everything on your computer</title>
+    <title>File Mind: your files, finally understood</title>
     <meta
       name="description"
-      content="File Atlas is a local-first desktop app that indexes, understands, and helps you safely reshape everything stored on your machine. Natural-language search, safe duplicate cleanup, and explainable recommendations, without your files leaving your device unless you say so."
+      content="File Mind maps everything on your computer, finds what is wasting space, and helps you clean up safely. Instant search, duplicate finder, explainable cleanup and local AI search. Free, open source, and private by design."
     />
+    <meta name="theme-color" content="#07080b" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="File Mind: your files, finally understood" />
+    <meta
+      property="og:description"
+      content="A local-first desktop app that maps, searches and safely cleans up everything on your computer. Free and open source for Windows, macOS and Linux."
+    />
+    <meta property="og:url" content="https://ahmedirfan7.github.io/file_mind/" />
+    <link rel="icon" type="image/svg+xml" href="logo.svg" />
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
+    <div class="backdrop" aria-hidden="true"></div>
+
     <header class="nav">
       <div class="nav-inner">
-        <span class="brand">File Atlas</span>
-        <nav class="nav-links">
+        <a class="brand" href="#top" aria-label="File Mind home">
+          <img src="logo.svg" alt="" width="28" height="28" />
+          <span>File Mind</span>
+        </a>
+        <nav class="nav-links" aria-label="Main">
           <a href="#features">Features</a>
-          <a href="#principles">Principles</a>
-          <a href="#download">Download</a>
-          <a href="https://github.com/AhmedIrfan7/file-atlas">GitHub</a>
+          <a href="#ai">AI search</a>
+          <a href="#safety">Safety</a>
+          <a href="https://github.com/AhmedIrfan7/file_mind">GitHub</a>
         </nav>
+        <a class="btn btn-small btn-primary" href="#download">Download</a>
       </div>
     </header>
 
-    <main>
+    <main id="top">
+      <!-- Hero -->
       <section class="hero">
-        <p class="eyebrow">v1.0.0 &middot; open source &middot; Windows, macOS, Linux</p>
-        <h1>The living map of everything on your computer.</h1>
+        <a class="pill" href="#download">
+          <span class="pill-dot"></span>
+          <span><span data-version>v1.0.0</span> is out &middot; free and open source</span>
+        </a>
+        <h1>Your files, <span class="gradient-text">finally understood.</span></h1>
         <p class="lede">
-          File Atlas indexes, understands, and helps you safely reshape everything stored on your
-          machine. A persistent memory of your files, a searchable map of your storage, and a
-          trustworthy hand that helps you clean up without ever losing something you needed.
+          File Mind maps everything on your computer, finds what is quietly eating your disk, and
+          helps you clean up without ever losing something you needed. All of it runs on your
+          machine.
         </p>
         <div class="cta-row">
-          <a id="hero-download" class="btn btn-primary" href="#download">Download</a>
-          <a class="btn btn-secondary" href="https://github.com/AhmedIrfan7/file_mind"
-            >View source on GitHub</a
+          <a id="hero-download" class="btn btn-primary btn-large" href="#download">
+            <span class="btn-icon" id="hero-download-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M12 3v12m0 0-5-5m5 5 5-5M5 21h14" /></svg>
+            </span>
+            <span id="hero-download-label">Download</span>
+          </a>
+          <a class="btn btn-ghost btn-large" href="https://github.com/AhmedIrfan7/file_mind">
+            <span class="btn-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <path
+                  d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"
+                />
+              </svg>
+            </span>
+            View on GitHub
+          </a>
+        </div>
+        <p class="hero-sub">
+          Windows &middot; macOS &middot; Linux &middot; No account, no tracking
+        </p>
+
+        <!-- App mockup (sample data, not a real user's disk) -->
+        <div class="mockup-wrap">
+          <div
+            class="mockup"
+            role="img"
+            aria-label="File Mind home screen showing storage by category"
           >
+            <div class="mock-titlebar">
+              <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+              <span class="mock-title">File Mind</span>
+            </div>
+            <div class="mock-tabs">
+              <span class="active">Home</span><span>Search</span><span>Duplicates</span
+              ><span>Cleanup</span><span>Storage</span><span>Timeline</span><span>AI Search</span>
+            </div>
+            <div class="mock-body">
+              <div class="mock-head">
+                <p class="mock-eyebrow">YOUR DISK</p>
+                <p class="mock-big">214 GB across 48,312 files</p>
+                <p class="mock-muted">6,904 folders indexed in 41 seconds</p>
+              </div>
+              <div class="mock-grid">
+                <div class="mock-card">
+                  <p class="mock-card-title">By category</p>
+                  <div class="bar-row">
+                    <span>Video</span><i style="--w: 92%; --c: #6ea8fe"></i><b>96 GB</b>
+                  </div>
+                  <div class="bar-row">
+                    <span>Archives</span><i style="--w: 48%; --c: #a78bfa"></i><b>41 GB</b>
+                  </div>
+                  <div class="bar-row">
+                    <span>Images</span><i style="--w: 36%; --c: #34d399"></i><b>29 GB</b>
+                  </div>
+                  <div class="bar-row">
+                    <span>Installers</span><i style="--w: 22%; --c: #fbbf24"></i><b>17 GB</b>
+                  </div>
+                  <div class="bar-row">
+                    <span>Documents</span><i style="--w: 12%; --c: #f472b6"></i><b>8 GB</b>
+                  </div>
+                </div>
+                <div class="mock-card">
+                  <p class="mock-card-title">Not touched in a year</p>
+                  <p class="mock-stat">63 GB</p>
+                  <p class="mock-muted">in 9,214 files</p>
+                  <ul class="mock-list">
+                    <li><span>holiday-2019.mp4</span><b>4.2 GB</b></li>
+                    <li><span>old-laptop-backup.zip</span><b>3.8 GB</b></li>
+                    <li><span>setup-designsuite.exe</span><b>1.1 GB</b></li>
+                  </ul>
+                </div>
+                <div class="mock-card mock-card-wide">
+                  <p class="mock-card-title">Suggested cleanup</p>
+                  <div class="mock-suggest">
+                    <span class="badge badge-high">High confidence</span>
+                    <span>37 empty folders</span><em>re-checked on disk first</em>
+                  </div>
+                  <div class="mock-suggest">
+                    <span class="badge badge-mid">Medium</span>
+                    <span>12 installers you already ran</span><em>17 GB</em>
+                  </div>
+                  <div class="mock-suggest">
+                    <span class="badge badge-low">Review</span>
+                    <span>214 duplicate photos</span><em>keep newest, undo anytime</em>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
-        <p class="hero-other">
-          <a href="#download">Other platforms: Windows, macOS, Linux</a>
+      </section>
+
+      <!-- Trust strip -->
+      <section class="trust" aria-label="Highlights">
+        <div><strong>100% local</strong><span>Nothing leaves your machine by default</span></div>
+        <div><strong>Undo everything</strong><span>Recycle Bin, never permanent delete</span></div>
+        <div><strong>No black boxes</strong><span>Every suggestion says why</span></div>
+        <div><strong>Three platforms</strong><span>Windows, macOS and Linux</span></div>
+      </section>
+
+      <!-- Features bento -->
+      <section id="features" class="section">
+        <p class="section-eyebrow">Features</p>
+        <h2>Everything you need to take back your disk</h2>
+        <p class="section-lede">
+          Seven tools that share one fast index, so every view is instant and always agrees with the
+          others.
         </p>
-        <p class="hero-note">
-          Local-first by default. No file content leaves your machine unless you explicitly opt in.
+
+        <div class="bento">
+          <article class="tile tile-search">
+            <div class="tile-icon">
+              <svg viewBox="0 0 24 24">
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-4-4" />
+              </svg>
+            </div>
+            <h3>Instant search</h3>
+            <p>Find any file in milliseconds, by name or with filters you can read at a glance.</p>
+            <div class="searchbox">
+              <span class="caret">&rsaquo;</span>
+              <code>invoice <b>type:</b>pdf <b>age&lt;</b>1y <b>in:</b>downloads</code>
+            </div>
+          </article>
+
+          <article class="tile">
+            <div class="tile-icon">
+              <svg viewBox="0 0 24 24">
+                <rect x="8" y="8" width="12" height="12" rx="2" />
+                <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
+              </svg>
+            </div>
+            <h3>Duplicate finder</h3>
+            <p>
+              Exact copies found by content, not name. Keeps the newest by default and shows you
+              why.
+            </p>
+          </article>
+
+          <article class="tile">
+            <div class="tile-icon">
+              <svg viewBox="0 0 24 24">
+                <path d="M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14" />
+              </svg>
+            </div>
+            <h3>Explainable cleanup</h3>
+            <p>
+              Empty folders, forgotten installers, old archives, screenshot pileups. Each one comes
+              with a reason and a confidence level.
+            </p>
+          </article>
+
+          <article class="tile tile-map">
+            <div class="tile-icon">
+              <svg viewBox="0 0 24 24">
+                <rect x="3" y="3" width="18" height="18" rx="2" />
+                <path d="M3 13h9V3M12 13v8M12 9h9" />
+              </svg>
+            </div>
+            <h3>Storage map</h3>
+            <p>See where your space actually went, then click in to drill down.</p>
+            <div class="treemap" aria-hidden="true">
+              <span style="--g: 4 / 1 / 7 / 3; --c: #6ea8fe">Videos</span>
+              <span style="--g: 1 / 1 / 4 / 2; --c: #a78bfa">Archives</span>
+              <span style="--g: 1 / 2 / 3 / 3; --c: #34d399">Photos</span>
+              <span style="--g: 3 / 2 / 4 / 3; --c: #fbbf24">Apps</span>
+            </div>
+          </article>
+
+          <article class="tile tile-timeline">
+            <div class="tile-icon">
+              <svg viewBox="0 0 24 24"><path d="M3 20h18M6 16v-4m4 4V8m4 8v-6m4 6V5" /></svg>
+            </div>
+            <h3>Life timeline</h3>
+            <p>Your digital life by month, with project and screenshot bursts grouped for you.</p>
+            <div class="sparkbars" aria-hidden="true">
+              <i style="--h: 30%"></i><i style="--h: 45%"></i><i style="--h: 25%"></i
+              ><i style="--h: 60%"></i><i style="--h: 95%"></i><i style="--h: 50%"></i
+              ><i style="--h: 35%"></i><i style="--h: 70%"></i><i style="--h: 40%"></i
+              ><i style="--h: 55%"></i><i style="--h: 80%"></i><i style="--h: 45%"></i>
+            </div>
+          </article>
+
+          <article class="tile">
+            <div class="tile-icon">
+              <svg viewBox="0 0 24 24">
+                <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" />
+                <path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" />
+              </svg>
+            </div>
+            <h3>Local AI search</h3>
+            <p>Ask in plain English, or search by meaning. Runs on your own machine with Ollama.</p>
+          </article>
+        </div>
+      </section>
+
+      <!-- AI spotlight -->
+      <section id="ai" class="section split">
+        <div class="split-text">
+          <p class="section-eyebrow">AI search</p>
+          <h2>Ask for files the way you think about them</h2>
+          <p>
+            Type what you remember. File Mind turns it into a precise search and shows you exactly
+            what it searched for, so you never have to trust a black box.
+          </p>
+          <ul class="checks">
+            <li>Common requests are understood instantly, with no model needed</li>
+            <li>Everything else goes to a local model through Ollama</li>
+            <li>Cloud AI is off unless you turn it on and confirm each request</li>
+          </ul>
+        </div>
+        <div class="ai-demo" aria-label="Example of a plain-English search">
+          <div class="ai-input">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" />
+            </svg>
+            <span>large pdf files from last year</span>
+          </div>
+          <p class="ai-translated">
+            Translated to <code>type:pdf size&gt;10mb age&lt;1y</code> &middot; by built-in rules
+          </p>
+          <ul class="ai-results">
+            <li><span class="file-dot pdf"></span>Annual-Report-2025.pdf<b>24.5 MB</b></li>
+            <li><span class="file-dot pdf"></span>Thesis-final-draft.pdf<b>18.1 MB</b></li>
+            <li><span class="file-dot pdf"></span>Apartment-contract-scan.pdf<b>12.7 MB</b></li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- Safety -->
+      <section id="safety" class="section">
+        <p class="section-eyebrow">Safety</p>
+        <h2>Built so you never lose a file</h2>
+        <p class="section-lede">
+          Cleaning up should feel safe. Every destructive step in File Mind has a guardrail, a
+          preview, and a way back.
         </p>
-      </section>
-
-      <section class="why">
-        <div class="why-card">
-          <h3>File explorers</h3>
-          <p>Show you files, but never understand them.</p>
-        </div>
-        <div class="why-card">
-          <h3>Duplicate finders</h3>
-          <p>Run once, then forget everything they found.</p>
-        </div>
-        <div class="why-card">
-          <h3>Cleaners</h3>
-          <p>Aggressive, unsafe, and full of dark patterns.</p>
-        </div>
-        <div class="why-card why-card-accent">
-          <h3>File Atlas</h3>
-          <p>Builds a durable, transparent understanding of what you own, and acts on it safely.</p>
-        </div>
-      </section>
-
-      <section id="features" class="features">
-        <h2>Everything you need to understand your disk</h2>
-        <div class="feature-grid">
-          <article class="feature-card">
-            <h3>Home</h3>
+        <div class="safety-grid">
+          <article>
+            <h3>Recycle Bin, never permanent</h3>
             <p>
-              Understand your disk within seconds: category breakdown, largest and oldest files, and
-              a "not touched in over a year" bucket.
+              Everything goes to your system trash, and you can undo each item from inside the app.
             </p>
           </article>
-          <article class="feature-card">
-            <h3>Search</h3>
+          <article>
+            <h3>Protected by default</h3>
             <p>
-              Full-text and structured search under 100ms on a warm cache. Filters like
-              <code>type:pdf</code>, <code>size&gt;10mb</code>, <code>age&gt;1y</code>, saved
-              searches.
+              System folders, your home folder, and the folders you chose to scan can never be
+              deleted themselves.
             </p>
           </article>
-          <article class="feature-card">
-            <h3>Duplicates</h3>
+          <article>
+            <h3>Checked again on disk</h3>
             <p>
-              BLAKE3-hashed duplicate detection with a safe default (keep newest, show why) and bulk
-              trash with preview and full undo.
+              A folder is re-checked right before removal. If it still holds anything, it is left
+              alone.
             </p>
           </article>
-          <article class="feature-card">
-            <h3>Smart Cleanup</h3>
+          <article>
+            <h3>Preview, then confirm</h3>
             <p>
-              Rule-based recommendations for empty folders, forgotten installers, old archives, and
-              screenshot pileups. Every suggestion shows its reason and confidence, no black boxes.
-            </p>
-          </article>
-          <article class="feature-card">
-            <h3>Storage Map</h3>
-            <p>
-              A treemap of where your space actually went, with drill-down by folder and category,
-              plus a time slider showing what changed.
-            </p>
-          </article>
-          <article class="feature-card">
-            <h3>Life Timeline</h3>
-            <p>
-              A chronological view of your digital life: project bursts, screenshot bursts, and
-              semester periods, auto-grouped.
-            </p>
-          </article>
-          <article class="feature-card feature-card-wide">
-            <h3>Local AI Search</h3>
-            <p>
-              Natural-language search over your files, backed by a local embedding index and an
-              optional local LLM via <a href="https://ollama.com">Ollama</a>, entirely on-device by
-              default. A cloud LLM path exists too, but it is opt-in, clearly labeled, and confirmed
-              per request, never silently enabled.
+              You see the exact list and total size first. Nothing happens without your second
+              click.
             </p>
           </article>
         </div>
       </section>
 
-      <section class="screenshots">
-        <h2>See it in action</h2>
-        <div class="screenshot-placeholder">
-          <p>Screenshots of the real running app are on the way.</p>
-        </div>
+      <!-- Numbers -->
+      <section class="numbers" aria-label="Project numbers">
+        <div><strong>~5 ms</strong><span>search on a 12,000-file index</span></div>
+        <div><strong>159</strong><span>automated tests on every change</span></div>
+        <div><strong>15</strong><span>design decisions documented</span></div>
+        <div><strong>0 bytes</strong><span>sent off your machine by default</span></div>
       </section>
 
-      <section id="principles" class="principles">
-        <h2>Principles</h2>
-        <ul class="principles-list">
-          <li>
-            <strong>Local-first.</strong> No file content leaves your machine unless you explicitly
-            opt in.
-          </li>
-          <li>
-            <strong>Safety over speed.</strong> Every destructive action is reversible or gated
-            behind a clear confirmation. Recycle Bin, not <code>rm -rf</code>.
-          </li>
-          <li>
-            <strong>Transparency.</strong> Every suggestion has a "why". No black-box automatic
-            deletes.
-          </li>
-          <li><strong>Progressive disclosure.</strong> Simple by default, deep on demand.</li>
-          <li>
-            <strong>Cross-platform.</strong> Windows, macOS, and Linux, with real per-OS
-            implementations.
-          </li>
-          <li><strong>Performance at real scale.</strong> Built for 2M+ files and 8TB+ drives.</li>
-        </ul>
-      </section>
-
-      <section class="milestones">
-        <h2>Built in the open</h2>
-        <p class="milestones-lede">
-          Every milestone shipped with its own tests, docs, and architecture decision records. See
-          the full history in
-          <a href="https://github.com/AhmedIrfan7/file-atlas/blob/main/CHANGELOG.md"
-            >CHANGELOG.md</a
-          >
-          and
-          <a href="https://github.com/AhmedIrfan7/file-atlas/blob/main/docs/ROADMAP.md"
-            >ROADMAP.md</a
-          >.
-        </p>
-        <ol class="milestone-list">
-          <li>Foundation: repo, tooling, CI</li>
-          <li>Scanner and index engine</li>
-          <li>Home view</li>
-          <li>Search</li>
-          <li>Duplicates</li>
-          <li>Smart cleanup with explainable recommendations</li>
-          <li>Storage map</li>
-          <li>Life timeline</li>
-          <li>macOS and Linux support</li>
-          <li>Local AI layer</li>
-          <li>v1.0 release</li>
-        </ol>
-      </section>
-
-      <section id="download" class="download">
-        <h2>Download</h2>
-        <p>
-          Pick your system and the installer downloads right away. Current version:
-          <strong data-version>v1.0.0</strong>. File Atlas checks for updates on launch and never
-          installs one without a click.
+      <!-- Download -->
+      <section id="download" class="section download">
+        <p class="section-eyebrow">Download</p>
+        <h2>Get File Mind for your computer</h2>
+        <p class="section-lede">
+          Pick your system and the installer downloads right away. Current version
+          <strong data-version>v1.0.0</strong>. Updates are offered in the app and never installed
+          without your click.
         </p>
 
         <div class="os-grid">
           <article class="os-card" data-os="windows">
             <span class="os-badge" hidden>Recommended for you</span>
+            <div class="os-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <path
+                  d="M3 5.5 10.5 4.5v7H3zM12 4.3 21 3v8.5h-9zM3 12.5h7.5v7L3 18.5zM12 12.5h9V21l-9-1.3z"
+                />
+              </svg>
+            </div>
             <h3>Windows</h3>
             <p class="os-meta">Windows 10 and 11, 64-bit</p>
             <a
@@ -201,7 +356,9 @@
               href="https://github.com/AhmedIrfan7/file_mind/releases/download/v1.0.0/File.Atlas_1.0.0_x64-setup.exe"
               >Download for Windows</a
             >
-            <p class="os-file">Installer (.exe) <span data-size="windows-exe">3.4 MB</span></p>
+            <p class="os-file">
+              Installer (.exe) &middot; <span data-size="windows-exe">3.4 MB</span>
+            </p>
             <p class="os-alt">
               Prefer MSI?
               <a
@@ -211,13 +368,18 @@
               >
             </p>
             <p class="os-first-run">
-              First run: if Windows says "Windows protected your PC", click
-              <em>More info</em>, then <em>Run anyway</em>.
+              First run: if Windows says "Windows protected your PC", click <em>More info</em>, then
+              <em>Run anyway</em>.
             </p>
           </article>
 
           <article class="os-card" data-os="mac">
             <span class="os-badge" hidden>Recommended for you</span>
+            <div class="os-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <path d="M9 6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3z" />
+              </svg>
+            </div>
             <h3>macOS</h3>
             <p class="os-meta">Apple Silicon and Intel</p>
             <a
@@ -226,7 +388,9 @@
               href="https://github.com/AhmedIrfan7/file_mind/releases/download/v1.0.0/File.Atlas_1.0.0_universal.dmg"
               >Download for macOS</a
             >
-            <p class="os-file">Disk image (.dmg) <span data-size="mac-dmg">9.1 MB</span></p>
+            <p class="os-file">
+              Disk image (.dmg) &middot; <span data-size="mac-dmg">9.1 MB</span>
+            </p>
             <p class="os-first-run">
               First run: open the app with right-click, then <em>Open</em>, and confirm once.
             </p>
@@ -234,6 +398,12 @@
 
           <article class="os-card" data-os="linux">
             <span class="os-badge" hidden>Recommended for you</span>
+            <div class="os-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <rect x="3" y="4" width="18" height="16" rx="2" />
+                <path d="m7 9 3 3-3 3M12 15h5" />
+              </svg>
+            </div>
             <h3>Linux</h3>
             <p class="os-meta">64-bit (x86_64)</p>
             <a
@@ -243,20 +413,20 @@
               >Download for Linux</a
             >
             <p class="os-file">
-              AppImage, runs on most distros <span data-size="linux-appimage">76 MB</span>
+              AppImage, runs on most distros &middot; <span data-size="linux-appimage">76 MB</span>
             </p>
             <p class="os-alt">
               Or a package:
               <a
                 data-asset="linux-deb"
                 href="https://github.com/AhmedIrfan7/file_mind/releases/download/v1.0.0/File.Atlas_1.0.0_amd64.deb"
-                >.deb (Ubuntu, Debian)</a
+                >.deb</a
               >
               &middot;
               <a
                 data-asset="linux-rpm"
                 href="https://github.com/AhmedIrfan7/file_mind/releases/download/v1.0.0/File.Atlas-1.0.0-1.x86_64.rpm"
-                >.rpm (Fedora)</a
+                >.rpm</a
               >
             </p>
             <p class="os-first-run">
@@ -266,22 +436,34 @@
         </div>
 
         <p class="download-note">
-          Installers are not yet OS-signed with a paid publisher certificate, which is why Windows
-          and macOS ask for that one extra confirmation the first time. The update mechanism itself
-          is cryptographically signed and verified independently of that.
+          Installers are not yet signed with a paid publisher certificate, which is why Windows and
+          macOS ask for one extra confirmation the first time. App updates are cryptographically
+          signed and verified separately.
           <a href="https://github.com/AhmedIrfan7/file_mind/releases/latest"
             >All files and past versions</a
-          >.
+          >
         </p>
       </section>
     </main>
 
     <footer class="footer">
-      <p>File Atlas is open source under the MIT License.</p>
-      <p>
-        <a href="https://github.com/AhmedIrfan7/file-atlas">github.com/AhmedIrfan7/file-atlas</a>
-      </p>
+      <div class="footer-inner">
+        <a class="brand" href="#top">
+          <img src="logo.svg" alt="" width="24" height="24" />
+          <span>File Mind</span>
+        </a>
+        <nav class="footer-links" aria-label="Footer">
+          <a href="https://github.com/AhmedIrfan7/file_mind">Source code</a>
+          <a href="https://github.com/AhmedIrfan7/file_mind/releases/latest">Releases</a>
+          <a href="https://github.com/AhmedIrfan7/file_mind/blob/main/CHANGELOG.md">Changelog</a>
+          <a href="https://github.com/AhmedIrfan7/file_mind/tree/main/docs/DECISIONS"
+            >Design decisions</a
+          >
+        </nav>
+        <p class="footer-copy">Free and open source under the MIT License.</p>
+      </div>
     </footer>
+
     <script src="download.js" defer></script>
   </body>
 </html>

@@ -59,7 +59,12 @@ function highlight(os) {
   if (hero && primary) {
     hero.dataset.asset = OS_PRIMARY_ASSET[os];
     hero.href = primary.href;
-    hero.textContent = `Download for ${OS_LABELS[os]}`;
+    const label = document.getElementById("hero-download-label");
+    if (label) label.textContent = `Download for ${OS_LABELS[os]}`;
+    // Swap the generic download arrow for this platform's icon.
+    const heroIcon = document.getElementById("hero-download-icon");
+    const osIcon = card.querySelector(".os-icon svg");
+    if (heroIcon && osIcon) heroIcon.replaceChildren(osIcon.cloneNode(true));
   }
 }
 
